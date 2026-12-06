@@ -68,7 +68,8 @@ Each viewport gets a **layout score** (section by section, height errors include
 ## 6. Audit the rebuild
 
 ```bash
-npm run build && npm run preview               # production build on :4000
+npm run build && npm run ship -- <site> --origin https://www.site.com   # production build, finished
+npm run preview                                # serves out/ on :4000 with the shipped headers
 npm run audit -- --rebuild <site>
 ```
 
@@ -76,9 +77,10 @@ Lists source issues the rebuild **fixed**, issues **still present**, and anythin
 
 ## 7. Deliver
 
-- Next.js: `npm run build` writes a static site to `out/`.
-- Plain HTML: `npm run export:html` writes `dist/html/` with only the assets the pages use.
-- `npm run seo-files -- <site> --origin https://www.site.com` adds robots.txt and sitemap.xml.
+- Next.js: `npm run build` then `npm run ship -- <site> --origin https://www.site.com`, and deploy `out/`.
+- Plain HTML: `npm run export:html` (only the assets the pages use, hashed CSS and JS) then `npm run ship -- <site> --target html --origin https://www.site.com`, and deploy `dist/html/`.
+- `ship` adds responsive images, redirects from old URLs, hosting headers, robots.txt and sitemap.xml, and fails on broken links. See [shipping.md](shipping.md).
+- `npm run seo-files` writes robots.txt and sitemap.xml into `public/` or `html/` instead, if you want them in source control.
 
 Hand over the compare summary, the rebuild audit (fixed / remaining / new), and the "hosting" and "owner" items the client still needs to act on.
 

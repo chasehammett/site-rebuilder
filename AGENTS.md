@@ -11,11 +11,12 @@ Rebuilds websites the user owns, or has permission to copy, as clean static code
 | `npm run audit -- --rebuild <site>` | Audit the production rebuild against the source audit |
 | `npm run plan -- <site> [--page p] [--target html]` | Per-section work orders |
 | `npm run compare -- <site> [--page p \| --all] [--section sNN]` | Score the rebuild; exit 0 only on PASS |
-| `npm run seo-files -- <site> --origin https://...` | robots.txt and sitemap.xml |
+| `npm run ship -- <site> [--target html] [--origin https://...]` | Finish the build: responsive images, redirects, headers, sitemap, broken-link check |
+| `npm run seo-files -- <site> --origin https://...` | robots.txt and sitemap.xml into `public/` or `html/` |
 | `npm run mirror -- <url> [--crawl]` / `npm run mirror-serve -- <site> --fill` | Working offline copy on :4100 |
-| `npm run dev` / `npm run dev:html` | Next.js / plain-HTML dev server on :3000 |
+| `npm run dev` / `npm run dev:html` | Next.js / plain-HTML dev server on :3000 (dev:html live-reloads) |
 | `npm run build && npm run preview` | Static export served on :4000 |
-| `npm run export:html` | Plain-HTML deliverable in `dist/html/` |
+| `npm run export:html` | Plain-HTML deliverable in `dist/html/` (hashed CSS/JS, minified CSS) |
 | `npm run verify` | CI: compare and audit every captured site |
 | `npm run check` | Lint, typecheck, tests (95% coverage gate), build |
 

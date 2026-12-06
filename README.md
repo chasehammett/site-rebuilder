@@ -18,7 +18,8 @@ The repo includes a small fictional business page with real-world problems plant
 | Rebuild audit | Count |
 |---|---|
 | Source issues fixed by the rebuild | 9 (low contrast, missing alt text, unlabeled icon link, small tap target, missing h1, meta description, canonical, favicon, social tags) |
-| Still present | 3 (thin content for the owner; robots.txt and sitemap, which `npm run seo-files` writes in a real project) |
+| Fixed after `npm run ship` | 2 more (robots.txt and sitemap.xml), 11 in total |
+| Still present | 1 (thin content, which only the owner can fix) |
 | New issues introduced by the rebuild | 0 |
 
 On a real production site with a scroll-driven canvas animation, the offline mirror scored 100% against the live site on mobile, tablet and desktop.
@@ -26,13 +27,14 @@ On a real production site with a scroll-driven canvas animation, the offline mir
 ## What it does
 
 ```
-capture ──► audit ──► plan ──► build ──► compare ──► audit --rebuild ──► deliver
+capture ──► audit ──► plan ──► build ──► compare ──► ship ──► audit --rebuild ──► deliver
 ```
 
 - **Capture** measures the live site at four screen sizes: scroll frames, every asset (checked by its bytes), fonts, type and color tokens, per-element specs, hover states, exact copy, every script with what to do about it, and pinned scroll scenes (timelines, crossfade curves, recordings of canvas animations).
 - **Audit** runs 53 checks across SEO, accessibility, performance, reliability, security and content, and says whether each fix belongs to the rebuild, the hosting or the owner.
 - **Plan** splits each page into per-section work orders that several builders can work on in parallel.
 - **Compare** scores the rebuild against the source, section by section and screen by screen, and points at the worst differences with diff images.
+- **Ship** finishes the build for production: responsive WebP images sized from the measured layout, redirects from the old URLs, security and cache headers for Vercel, Netlify and Cloudflare, a sitemap, and a build-failing broken-link check. See [docs/shipping.md](docs/shipping.md).
 - **Audit the rebuild** lists which source issues were fixed, which remain, and anything new.
 - **Deliver** as a Next.js static export or plain HTML files.
 - **Mirror** (optional) makes a working offline copy where the site's own scripts run unchanged.
@@ -55,7 +57,8 @@ npm run capture -- https://your-site.com --crawl      # measure + audit
 npm run plan -- your-site-com                         # work orders per section
 npm run dev                                           # build the pages (or ask your agent: /rebuild https://your-site.com)
 npm run compare -- your-site-com --all                # score every page
-npm run build && npm run preview
+npm run build && npm run ship -- your-site-com --origin https://www.your-site.com   # images, redirects, headers, link check
+npm run preview
 npm run audit -- --rebuild your-site-com              # prove the issues are fixed
 ```
 
@@ -71,8 +74,9 @@ All commands: `npm run help`.
 
 - **TypeScript on Node with Playwright**, run directly with Node's type stripping (no build step for the tools).
 - **Measured, not eyeballed.** Pixel diffs run inside the browser on canvases, so no image library is needed. Scores combine pixel drift with height errors, because a wrong height shifts everything below it.
-- **Pure logic is kept separate from browser code.** Checks, scoring, URL rules and curve math are plain functions with unit tests: 245 tests, a 95% coverage gate (currently 99% of lines), plus a test that keeps the audit docs in sync with the code.
-- **No third-party services.** The static server, image diffing, font-width math and robots/sitemap generation are all in the repo.
+- **Pure logic is kept separate from browser code.** Checks, scoring, URL rules and curve math are plain functions with unit tests: 283 tests, a 95% coverage gate (currently 99% of lines), plus a test that keeps the audit docs in sync with the code.
+- **No third-party services.** The static server, image diffing, WebP encoding (Chromium's own encoder), font-width math and robots/sitemap generation are all in the repo.
+- **Production features borrowed from Hugo, without the dependency:** measured responsive images, a content-hashed image cache, redirects for old URLs, fingerprinted assets, a broken-link gate and live reload ([docs/shipping.md](docs/shipping.md#where-the-ideas-came-from)).
 - **CI** on GitHub Actions and GitLab: lint, typecheck, tests, build, then compare and audit every committed rebuild.
 
 ## How this was built

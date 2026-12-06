@@ -55,9 +55,21 @@ mirror/                    npm run mirror, mirror-serve
 
 export/                    npm run export:html, seo-files, preview, dev:html
   export-html.ts / html-assets.ts   plain-HTML export (runtime / pure)
+  fingerprint.ts           pure: content-hashed names, reference rewriting, CSS minify
   seo-files.ts / seo-render.ts      robots.txt and sitemap.xml (runtime / pure)
-  static-server.ts         dependency-free static server (includes, --fill hook)
+  static-server.ts         dependency-free static server (includes, _headers/_redirects, live reload, --fill hook)
   serve.ts                 command-line wrapper for it
+
+ship/                      npm run ship (see docs/shipping.md)
+  ship-site.ts             runs the steps below on a build folder
+  images.ts                measures images in the built pages, encodes WebP versions, rewrites tags
+  responsive.ts            pure: which widths to make, sizes, lazy/priority
+  img-tags.ts              pure: <img> and image-preload rewriting
+  flight-payload.ts        pure: the same for Next.js navigation payloads
+  redirects.ts             pure: old URL -> new route
+  hosting-config.ts        pure: vercel.json, _headers, _redirects, fallback pages (and reading them back)
+  link-check.ts            pure: broken internal links
+  ship-report.ts           pure: ship-report.md
 
 test/                      mirrors the folders above; fixtures/ holds shared test data
 ```

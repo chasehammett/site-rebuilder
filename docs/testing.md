@@ -15,7 +15,8 @@ Tests live in `tools/test/`, mirroring `tools/`. They cover every module that is
 - `mirror/`: URL-to-file mapping and link rewriting
 - `src/components/clone-kit/scene-math.ts`: scene switching and curve interpolation
 - `compare/`: scoring, copy check, report rendering
-- `export/` and `plan/`: asset references, partial includes, SEO files, file ownership
+- `export/` and `plan/`: asset references, partial includes, SEO files, fingerprinting and CSS minify, file ownership
+- `ship/`: image widths and `sizes`, `<img>` and preload rewriting, Next.js payload rewriting, redirects, hosting files, broken links, the ship report
 
 `tools/test/fixtures/page-facts.ts` builds a healthy page's audit facts. Each audit test starts from it and changes one thing, so a test reads as "a good page, except ...".
 
@@ -30,9 +31,12 @@ npm run capture -- https://site.com --crawl --max-pages 4
 npm run plan -- site-com --page home
 npm run dev                                       # after building the page
 npm run compare -- site-com --page home
-npm run build && npm run preview
+npm run build && npm run ship -- site-com --origin https://www.site.com
+npm run preview
 npm run audit -- --rebuild site-com
 ```
+
+For `ship`, check in a browser that the page downloads `_img/*.webp` files and none of the originals, at a phone and a desktop size, and that the console has no hydration errors. Do the same after clicking an in-app link in a Next.js build. That is how the image step was verified (see [shipping.md](shipping.md)).
 
 The strongest fidelity check is the mirror: `npm run mirror -- https://site.com`, `npm run mirror-serve -- site-com --fill`, then `npm run compare -- site-com --local http://localhost:4100`. A complete mirror scores at or near 100%, which also proves capture and compare are measuring correctly on that site.
 

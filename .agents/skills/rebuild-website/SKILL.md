@@ -64,12 +64,12 @@ Pass = at least 90% on the layout and visitor scores at every viewport, no healt
 ## 5. Prove the fixes
 
 ```bash
-npm run seo-files -- <site> --origin https://<production domain>
-npm run build && npm run preview
+npm run build && npm run ship -- <site> --origin https://<production domain>
+npm run preview
 npm run audit -- --rebuild <site>
 ```
 
-Read `research/<site>/audit-rebuild.md`. Everything under "New in the rebuild" must be fixed before delivery. Read `references/fixing-issues.md` for the common fixes. Then run `npm run check`.
+`ship` fails on any broken internal link: fix the link or the missing page, then rebuild. Read `research/<site>/audit-rebuild.md`. Everything under "New in the rebuild" must be fixed before delivery. Read `references/fixing-issues.md` for the common fixes. Then run `npm run check`.
 
 ## 6. Deliver
 
@@ -77,6 +77,6 @@ Report:
 - The compare summary per page (`npm run compare -- <site> --all`).
 - The rebuild audit: what was fixed, what remains and who must act on it (hosting or owner).
 - Known gaps, named precisely (for example "scene crossfade is stepped, not continuous").
-- How to deploy: `out/` for Next.js, or `npm run export:html` then `dist/html/`.
+- How to deploy: `out/` for Next.js, or `npm run export:html` then `dist/html/`, each after `npm run ship`. Which hosting file the host uses (`vercel.json`, or `_headers` and `_redirects`); see `docs/shipping.md`.
 
 Never call the result pixel-perfect; quote the scores.

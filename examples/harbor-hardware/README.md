@@ -27,4 +27,16 @@ Expected results:
 - **Compare** scores about 99.8% on mobile and 99.9% on desktop.
 - **Audit --rebuild** reports 9 issues fixed, 3 still present and 0 new.
 
+Then finish the rebuild for production. `ship` writes into the folder it is given, so copy the rebuild into `dist/` (ignored by git) first:
+
+```bash
+cp -r examples/harbor-hardware/rebuild dist/harbor
+node tools/export/serve.ts --dir dist/harbor --port 5002    # restart the rebuild server on the copy
+npm run ship -- harbor-hardware --dir dist/harbor --origin https://www.harborandpine.example
+npm run audit -- --rebuild harbor-hardware --local http://localhost:5002
+```
+
+- **Ship** writes `vercel.json`, `_headers`, `_redirects`, `robots.txt` and `sitemap.xml`, and finds no broken links. The demo's images are SVG, so there is nothing to resize. The pages themselves are unchanged.
+- **Audit --rebuild** now reports 11 fixed, 1 still present (thin content, for the owner) and 0 new.
+
 To see compare catch a mistake, change `.services { padding: 64px ... }` in `rebuild/index.html` to `96px` and run compare again. The services section jumps to the top of "Fix next", with its diff image.

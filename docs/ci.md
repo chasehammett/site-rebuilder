@@ -5,7 +5,7 @@ Two pipelines do the same thing: `.github/workflows/site-check.yml` (GitHub Acti
 | Job | What it runs | Fails when |
 |---|---|---|
 | check | `npm run check`: lint, typecheck (app and tools), unit tests with the 95% coverage gate, static build | anything fails |
-| verify | builds the site, serves it with `npm run preview`, runs `npm run verify` | any captured page scores below the threshold, has health issues or missing copy, or the rebuild audit finds a new issue |
+| verify | builds the site, runs `npm run ship` (fails on a broken internal link), serves it with `npm run preview`, runs `npm run verify` | any captured page scores below the threshold, has health issues or missing copy, or the rebuild audit finds a new issue |
 
 `verify` reads every `research/<site>/site.json` that is committed. In the template repo there are none, so it passes trivially.
 

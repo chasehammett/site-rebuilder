@@ -32,6 +32,8 @@ jobs:
       - run: npm ci
       - name: Build the static site
         run: npm run build
+      - name: Finish the build (responsive images, headers, broken-link check)
+        run: npm run ship
       - name: Serve the build and verify every captured page
         run: |
           npm run preview &
@@ -45,6 +47,7 @@ jobs:
           path: |
             research/*/compare-summary.md
             research/*/audit-rebuild.md
+            research/*/ship-report.md
             research/*/pages/*/compare/
             research/*/pages/*/audit-rebuild.md
           if-no-files-found: ignore

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { auditSite } from "./audit/audit-site.ts";
 import { diffAudits, renderAuditDiff } from "./audit/audit-report.ts";
 import { mergeIssues } from "./audit/checks/index.ts";
+import { missingSecurityHeaders } from "./audit/checks/security.ts";
 import type { Issue } from "./audit/types.ts";
 import { captureSite } from "./capture/capture-site.ts";
 import { compareSite, localUrlFor, pagesToCompare } from "./compare/compare-site.ts";
@@ -257,9 +258,33 @@ async function auditRebuild(site: string, localBase: string): Promise<number> {
   console.log(`Auditing ${live.length} rebuilt page(s) of ${site} at ${localBase}`);
   const rebuild = await auditSite(live.map((p) => localUrlFor(localBase, p.route)), { site, label: "rebuild" });
 
-  // On localhost, transport and header checks describe the local server, not the site.
+  // On localhost, transport checks describe the local server, not the site, so
+  // hosting issues are skipped. The one exception is security headers: the
+  // preview server applies the _headers file `npm run ship` writes, exactly
+  // as the host will, so those are checked against what it actually sends.
   const local = /localhost|127\.0\.0\.1/.test(localBase);
-  const relevant = (issues: Issue[]): Issue[] => (local ? issues.filter((i) => i.fixWhere !== "hosting") : issues);
+  const relevant = (issues: Issue[]): Issue[] => (local ? issues.filter((i) => i.fixWhere !== "hosting" || i.id === "sec/headers") : issues);
+  if (local) {
+    for (const [i, p] of live.entries()) {
+      const res = await fetch(localUrlFor(localBase, p.route));
+      const missing = missingSecurityHeaders(Object.fromEntries(res.headers));
+      const page = rebuild.pages[i];
+      page.issues = page.issues.filter((x) => x.id !== "sec/headers");
+      const source = JSON.parse(await readFile(pagePaths(site, p.page).auditJson, "utf8").catch(() => '{"issues":[]}')) as { issues: Issue[] };
+      const before = source.issues.find((x) => x.id === "sec/headers");
+      // Only comparable when the source was flagged too (an http source is never checked).
+      if (before && missing.length) {
+        page.issues.push({
+          id: "sec/headers", category: "Security", severity: missing.includes("Strict-Transport-Security") ? "medium" : "low", fixWhere: "hosting",
+          title: `Missing security headers: ${missing.join(", ")}`,
+          detail: "These headers stop downgrade attacks, MIME sniffing, clickjacking and referrer leaks at no cost.",
+          fix: "Run npm run ship and deploy the _headers or vercel.json it writes.",
+          where: before.where, count: 1,
+        });
+      }
+    }
+    rebuild.all = mergeIssues([...rebuild.pages.flatMap((p) => p.issues), ...rebuild.siteIssues]);
+  }
   const siteAudit = JSON.parse(await readFile(sitePaths(site).siteAuditJson, "utf8").catch(() => "{}")) as { siteIssues?: Issue[] };
   const sourceAll: Issue[] = [...(siteAudit.siteIssues ?? [])];
   for (const [i, p] of live.entries()) {
@@ -270,7 +295,7 @@ async function auditRebuild(site: string, localBase: string): Promise<number> {
   }
   const overall = diffAudits(relevant(mergeIssues(sourceAll)), relevant(rebuild.all));
   const path = sitePaths(site).siteAudit.replace(/audit\.md$/, "audit-rebuild.md");
-  const note = [local && "hosting checks skipped on localhost", live.length < index.pages.length && `${live.length} of ${index.pages.length} pages rebuilt`].filter(Boolean).join("; ");
+  const note = [local && "hosting checks other than security headers skipped on localhost", live.length < index.pages.length && `${live.length} of ${index.pages.length} pages rebuilt`].filter(Boolean).join("; ");
   await writeFile(path, renderAuditDiff(`Rebuild audit: ${site}${note ? ` (${note})` : ""}`, overall));
   console.log(`\nFixed ${overall.fixed.length}, still present ${overall.remaining.length}, new ${overall.introduced.length}. Report: ${rel(path)}`);
   return overall.introduced.length ? 1 : 0;

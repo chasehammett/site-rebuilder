@@ -104,7 +104,9 @@ async function gatherSiteFacts(ctx: BrowserContext, origin: string, pages: PageF
   const sitemaps = [...robotsText.matchAll(/^\s*sitemap:\s*(\S+)/gim)].map((m) => m[1]);
   const disallowAll = /user-agent:\s*\*\s*[\r\n]+(?:[^\r\n]*[\r\n]+)*?\s*disallow:\s*\/\s*$/im.test(robotsText);
   let sitemapFound = false;
-  for (const u of sitemaps.length ? sitemaps : [`${origin}/sitemap.xml`]) {
+  // A preview or staging copy lists the production sitemap URL; check the same path here too.
+  const sameHost = sitemaps.flatMap((u) => { try { const x = new URL(u); return x.origin === origin ? [] : [origin + x.pathname]; } catch { return []; } });
+  for (const u of sitemaps.length ? [...sitemaps, ...sameHost] : [`${origin}/sitemap.xml`]) {
     const r = await get(u);
     if (r?.ok() && /<(urlset|sitemapindex)/i.test((await r.text()).slice(0, 2000))) { sitemapFound = true; break; }
   }

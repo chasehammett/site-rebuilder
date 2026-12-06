@@ -20,6 +20,17 @@ export const VULNERABLE_LIBRARIES: { name: string; from: string; below: string; 
   { name: "Bootstrap", from: "4.0.0", below: "4.3.1", advisory: "CVE-2019-8331 (XSS in tooltip/popover data-template)" },
 ];
 
+/** Security headers a response is missing (names as shown to people). */
+export function missingSecurityHeaders(h: Record<string, string>): string[] {
+  const missing: string[] = [];
+  if (!h["strict-transport-security"]) missing.push("Strict-Transport-Security");
+  if (!h["x-content-type-options"]) missing.push("X-Content-Type-Options");
+  if (!h["content-security-policy"]) missing.push("Content-Security-Policy");
+  if (!h["referrer-policy"]) missing.push("Referrer-Policy");
+  if (!h["x-frame-options"] && !/frame-ancestors/i.test(h["content-security-policy"] ?? "")) missing.push("X-Frame-Options or CSP frame-ancestors");
+  return missing;
+}
+
 export function securityChecks(f: PageFacts): Issue[] {
   const out: Issue[] = [];
   const page = new URL(f.url).pathname;
@@ -47,12 +58,7 @@ export function securityChecks(f: PageFacts): Issue[] {
   }
 
   if (https) {
-    const missing: string[] = [];
-    if (!h["strict-transport-security"]) missing.push("Strict-Transport-Security");
-    if (!h["x-content-type-options"]) missing.push("X-Content-Type-Options");
-    if (!h["content-security-policy"]) missing.push("Content-Security-Policy");
-    if (!h["referrer-policy"]) missing.push("Referrer-Policy");
-    if (!h["x-frame-options"] && !/frame-ancestors/i.test(h["content-security-policy"] ?? "")) missing.push("X-Frame-Options or CSP frame-ancestors");
+    const missing = missingSecurityHeaders(h);
     if (missing.length) {
       out.push(issue({ id: "sec/headers", category: "Security", severity: missing.includes("Strict-Transport-Security") ? "medium" : "low", fixWhere: "hosting",
         title: `Missing security headers: ${missing.join(", ")}`, detail: "These headers stop downgrade attacks, MIME sniffing, clickjacking and referrer leaks at no cost.",

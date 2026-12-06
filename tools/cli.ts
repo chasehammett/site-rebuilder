@@ -13,6 +13,8 @@ import { exportHtml } from "./export/export-html.ts";
 import { startStaticServer } from "./export/static-server.ts";
 import { fillFromOrigin, mirrorSite, mirrorSummary } from "./mirror/mirror-site.ts";
 import { writeSeoFiles } from "./export/seo-files.ts";
+import { renderShipReport } from "./ship/ship-report.ts";
+import { shipSite } from "./ship/ship-site.ts";
 import { planSite, type Target } from "./plan/section-briefs.ts";
 import { pickViewports } from "./shared/browser.ts";
 import { pageSlug, siteSlug } from "./shared/naming.ts";
@@ -55,6 +57,15 @@ site-rebuilder commands (pass arguments after --, e.g. npm run capture -- https:
 
   export-html
       Build dist/html/ from the plain-HTML target, with only the assets it uses.
+      The site's own CSS and JS get content-hashed names and the CSS is minified.
+
+  ship [<site>] [--target next|html] [--dir out] [--origin https://www.example.com] [--no-images]
+      Finish a build for production, in place: responsive WebP images with srcset,
+      sizes, width/height and lazy loading measured from the real layout; redirects
+      from the source site's old URLs; security and cache headers for Vercel, Netlify
+      and Cloudflare; robots.txt and sitemap.xml if missing (with --origin); and a
+      broken-link check. Exit code 1 on any broken internal link.
+      Run after npm run build (Next, writes into out/) or npm run export:html (HTML).
 
   verify [--local http://localhost:4000] [--threshold 0.1]
       For CI: compare every captured page of every site and audit the rebuild.
@@ -167,6 +178,30 @@ async function main(): Promise<number> {
     case "export-html": {
       const r = await exportHtml();
       console.log(`Wrote ${rel(r.dir)}/: ${r.pages} page(s), ${r.assets} asset path(s). Deploy that folder to any static host.`);
+      return 0;
+    }
+
+    case "ship": {
+      const site = positional[0];
+      const target = (str(flags.target) ?? "next") as "next" | "html";
+      const dir = join(ROOT, str(flags.dir) ?? (target === "html" ? "dist/html" : "out"));
+      const sourceDir = flags.dir ? undefined : join(ROOT, target === "html" ? "html" : "public");
+      const origin = str(flags.origin);
+      if (origin && !site) throw new Error("--origin needs a site: npm run ship -- <site> --origin https://www.example.com");
+      const report = await shipSite({ dir, sourceDir, site, origin: origin && toUrl(origin).replace(/\/$/, ""), images: !flags["no-images"], log: console.log });
+      const md = renderShipReport(report);
+      if (site) {
+        const out = join(sitePaths(site).dir, "ship-report.md");
+        await writeFile(out, md);
+        console.log(`Report: ${rel(out)}`);
+      }
+      const resized = report.images?.images.filter((i) => i.variants.length).length ?? 0;
+      console.log(`Shipped ${report.dir}: ${resized} image(s) made responsive, ${report.redirects.length} redirect(s), hosting files written.`);
+      if (report.broken.length) {
+        for (const b of report.broken) console.log(`  broken link in ${b.file}: ${b.link}`);
+        console.log(`FAIL: ${report.broken.length} broken internal link(s).`);
+        return 1;
+      }
       return 0;
     }
 

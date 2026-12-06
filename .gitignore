@@ -2,6 +2,7 @@
 /node_modules/
 /.next/
 /out/
+/.cache/
 /dist/
 /coverage/
 *.tsbuildinfo
@@ -22,6 +23,7 @@ research/*/pages/*/compare/
 research/*/pages/*/audit-rebuild.md
 research/*/compare-summary.md
 research/*/audit-rebuild.md
+research/*/ship-report.md
 
 # Offline mirrors are regenerated with `npm run mirror`.
 /mirror/

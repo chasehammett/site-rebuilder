@@ -34,7 +34,10 @@ export async function auditPageFacts(browser: Browser, url: string): Promise<Pag
     page.on("response", (r) => {
       const type = r.request().resourceType();
       if (!collecting || type === "document") return;
-      const body = r.body().catch(() => null);
+      // Video and audio stream in ranges and can be tens of megabytes; reading
+      // the whole body into memory can crash the browser, so their size comes
+      // from the response's own accounting instead.
+      const body = type === "media" ? Promise.resolve(null) : r.body().catch(() => null);
       responses.push({
         url: r.url(), type, status: r.status(),
         size: body.then(async (b) => b?.length ?? Math.max(0, (await r.request().sizes().catch(() => ({ responseBodySize: 0 }))).responseBodySize)),
@@ -80,7 +83,7 @@ export async function auditPageFacts(browser: Browser, url: string): Promise<Pag
       ...probed, url, viewport: vp.name, status: nav.status(), headers: nav.headers(),
       resources: dedupe(resources), consoleErrors, timing,
     });
-    await ctx.close();
+    await ctx.close().catch(() => undefined);
   }
   return out;
 }
@@ -164,14 +167,17 @@ export interface SiteAudit {
 export async function auditSite(urls: string[], options: { site?: string; label?: string } = {}): Promise<SiteAudit> {
   const site = options.site ?? siteSlug(urls[0]);
   const origin = new URL(urls[0]).origin;
-  const browser = await launch();
+  let browser = await launch();
   const pages: PageAudit[] = [];
   try {
     for (const url of urls) {
+      // A page that crashed the browser must not stall the pages after it.
+      if (!browser.isConnected()) browser = await launch();
       const facts = await auditPageFacts(browser, url);
       pages.push({ url, facts, issues: checkPage(facts) });
       console.log(`  audited ${new URL(url).pathname}: ${pages.at(-1)!.issues.length} issue types`);
     }
+    if (!browser.isConnected()) browser = await launch();
     const ctx = await browser.newContext();
     const siteFacts = await gatherSiteFacts(ctx, origin, pages.map((p) => p.facts));
     await ctx.close();
@@ -181,7 +187,7 @@ export async function auditSite(urls: string[], options: { site?: string; label?
     if (!options.label) await writeReports(result);
     return result;
   } finally {
-    await browser.close();
+    await browser.close().catch(() => undefined);
   }
 }
 

@@ -4,6 +4,7 @@
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { auditSite } from "./audit/audit-site.ts";
+import { auditTargets } from "./audit/audit-urls.ts";
 import { diffAudits, renderAuditDiff } from "./audit/audit-report.ts";
 import { mergeIssues } from "./audit/checks/index.ts";
 import { missingSecurityHeaders } from "./audit/checks/security.ts";
@@ -31,8 +32,9 @@ site-rebuilder commands (pass arguments after --, e.g. npm run capture -- https:
       scripts, fonts, specs, copy. Also audits it (skip with --no-audit).
       --retina records scroll-animation frames at 2x (sharper, about 4x the bytes).
 
-  audit <url> [--crawl] [--max-pages 25]
+  audit <url> [more urls on the same site] [--crawl] [--max-pages 25] [--site <name>]
       Audit any site for SEO, accessibility, performance, reliability, security and content issues.
+      Several URLs audit just those pages in one run; --crawl discovers pages from the first.
 
   audit --rebuild <site> [--local http://localhost:4000]
       Audit the production build (npm run build && npm run preview) and list which
@@ -110,9 +112,10 @@ async function main(): Promise<number> {
 
     case "audit": {
       if (flags.rebuild) return auditRebuild(String(flags.rebuild), str(flags.local) ?? "http://localhost:4000");
-      if (!positional[0]) throw new Error("Usage: npm run audit -- <url>");
-      const url = toUrl(positional[0]);
-      let urls = [url];
+      const targets = auditTargets(positional);
+      for (const u of targets.skipped) console.log(`Skipping ${u}: one audit covers one site`);
+      const url = targets.urls[0];
+      let urls = targets.urls;
       if (flags.crawl) {
         const { launch } = await import("./shared/browser.ts");
         const { discoverPages } = await import("./capture/crawl.ts");

@@ -66,7 +66,7 @@ Try it on the demo first: [examples/harbor-hardware/README.md](examples/harbor-h
 
 Working offline copy instead of a rebuild: `npm run mirror -- https://your-site.com` then `npm run mirror-serve -- your-site-com --fill`.
 
-Audit any site without rebuilding it: `npm run audit -- https://any-site.com --crawl`. In Claude Code: `/audit-site https://any-site.com`.
+Audit any site without rebuilding it: `npm run audit -- https://any-site.com --crawl`, or just the pages you name: `npm run audit -- https://any-site.com https://any-site.com/order --site any-site`. In Claude Code: `/audit-site https://any-site.com`.
 
 All commands: `npm run help`.
 

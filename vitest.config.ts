@@ -14,6 +14,7 @@ export default defineConfig({
         "tools/audit/text-width.ts",
         "tools/audit/types.ts",
         "tools/audit/audit-report.ts",
+        "tools/audit/audit-urls.ts",
         "tools/audit/checks/*.ts",
         "tools/capture/{crawl-urls,scene-timeline,hover-diff,script-catalog}.ts",
         "tools/mirror/mirror-paths.ts",

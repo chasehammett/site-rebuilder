@@ -74,7 +74,7 @@ All commands: `npm run help`.
 
 - **TypeScript on Node with Playwright**, run directly with Node's type stripping (no build step for the tools).
 - **Measured, not eyeballed.** Pixel diffs run inside the browser on canvases, so no image library is needed. Scores combine pixel drift with height errors, because a wrong height shifts everything below it.
-- **Pure logic is kept separate from browser code.** Checks, scoring, URL rules and curve math are plain functions with unit tests: 283 tests, a 95% coverage gate (currently 99% of lines), plus a test that keeps the audit docs in sync with the code.
+- **Pure logic is kept separate from browser code.** Checks, scoring, URL rules and curve math are plain functions with unit tests: 308 tests, a 95% coverage gate (currently 99% of lines), plus a test that keeps the audit docs in sync with the code.
 - **No third-party services.** The static server, image diffing, WebP encoding (Chromium's own encoder), font-width math and robots/sitemap generation are all in the repo.
 - **Production features borrowed from Hugo, without the dependency:** measured responsive images, a content-hashed image cache, redirects for old URLs, fingerprinted assets, a broken-link gate and live reload ([docs/shipping.md](docs/shipping.md#where-the-ideas-came-from)).
 - **CI** on GitHub Actions and GitLab: lint, typecheck, tests, build, then compare and audit every committed rebuild.
@@ -114,6 +114,8 @@ The repo is also built to be used by agents: `AGENTS.md` and the `/rebuild` skil
 - Pages are captured as an anonymous visitor sees them: no logins, A/B variants or geo-specific content.
 - Scroll scenes are recorded as boundaries and opacity curves; movement such as sliding or scaling is left to the scroll frames.
 - Pointer-driven canvases are not recorded; hover effects are recorded as style changes.
+- The bundled Chromium cannot play HEVC (H.265) video, which some sites serve to Safari only; those videos show as blank in screenshots. WebGL renders in software, so 3D-heavy pages capture slowly.
+- Pages that scroll with JavaScript (a one-screen document, as on many WebGL sites) are filmed with wheel input; they have no section crops.
 - The mirror cannot run server features (form posts, APIs); MIRROR.md lists them.
 - Copy and assets belong to the site owner. Only rebuild sites you own or have permission to copy.
 

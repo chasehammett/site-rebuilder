@@ -9,7 +9,8 @@ research/<site>/                       one folder per source site, e.g. example-
 ├── audit-rebuild.md                   rebuild vs source: fixed / still present / new
 ├── compare-summary.md                 latest compare --all, one row per page
 ├── scripts.md / scripts.json          every script and data file: role, loading, what to do with it
-├── source-scripts/                    copies of those scripts and data files, for reading (not committed)
+├── source-scripts/                    copies of those scripts and data files, for reading (not committed);
+│                                      files with no extension get one from their content (.js, .json, .txt)
 ├── source-css/                        the source's stylesheets, for reference only
 └── pages/<page>/                      one folder per page: home, contact, services-websites
     ├── brief.md                       START HERE: sections, scenes, type, color, layout, behaviour, metadata
@@ -21,8 +22,10 @@ research/<site>/                       one folder per source site, e.g. example-
     ├── capture.json                   everything above as data, plus the asset map
     ├── source.html                    the rendered source HTML, for reference
     ├── screens/
-    │   ├── full/<viewport>.png        full-page screenshots (unreliable on vh layouts; see brief)
-    │   ├── frames/<viewport>-NN-yY.png   what a visitor sees, one screen apart
+    │   ├── full/<viewport>.png        full-page screenshots, first 12,000px (unreliable on vh layouts; see brief)
+    │   ├── frames/<viewport>-NN-yY.png   what a visitor sees, top to bottom: one screen apart, or up to
+    │   │                              32 evenly spaced frames on long pages; wheel-driven on pages
+    │   │                              that scroll with JavaScript
     │   └── sections/<viewport>-sNN.png   one crop per section (desktop, mobile)
     ├── sections/                      work orders from `npm run plan`
     │   ├── README.md                  who owns which file
@@ -38,8 +41,9 @@ public/sites/<site>/                   assets the rebuild serves at /sites/<site
 ```
 
 mirror/<site>/                         `npm run mirror`: working offline copy at the original paths
-├── MIRROR.md                          pages, files, third-party dependencies, what needs a server
-└── mirror.json                        origin and pages, used by mirror-serve --fill
+├── _ext/<host>/                       files from the site's CDNs (see workflow.md, Mirror)
+├── MIRROR.md                          pages, files, copied CDNs, third-party dependencies, what needs a server
+└── mirror.json                        origin, pages and copied CDN hosts, used by mirror-serve
 
 Viewports are mobile 390px, tablet 768px, desktop 1440px and wide 1920px.
 

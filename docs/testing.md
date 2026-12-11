@@ -12,7 +12,7 @@ Tests live in `tools/test/`, mirroring `tools/`. They cover every module that is
 - `shared/`: file sniffing, CSS parsing, naming, markdown, geometry
 - `audit/`: contrast math, Arial text widths, every check, merging, report rendering and the rebuild diff
 - `capture/`: crawl URL rules, scene timelines and curves, hover diffs, script classification
-- `mirror/`: URL-to-file mapping and link rewriting
+- `mirror/`: URL-to-file mapping, link rewriting, CDN detection, React Server Components streams
 - `src/components/clone-kit/scene-math.ts`: scene switching and curve interpolation
 - `compare/`: scoring, copy check, report rendering
 - `export/` and `plan/`: asset references, partial includes, SEO files, fingerprinting and CSS minify, file ownership

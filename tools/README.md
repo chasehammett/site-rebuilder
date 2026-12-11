@@ -7,7 +7,9 @@ cli.ts                     argument parsing and the command list (npm run help)
 
 shared/                    used by every command
   browser.ts               viewports, loading a page like a visitor, screenshots, scroll frames
-  page-probes.ts           in-page measurements: sections, element specs, design tokens, health
+  page-probes.ts           in-page measurements: sections (splits stacked containers, looks through
+                           single-child and display: contents wrappers, keeps headers, footers and
+                           lists whole), element specs, design tokens, health
   research-paths.ts        where every output file lives (the only place that knows)
   site-index.ts            research/<site>/site.json read/write
   naming.ts                slugs, routes, component and file names
@@ -20,6 +22,7 @@ capture/                   npm run capture
   capture-site.ts          orchestrates: crawl, capture each page, write assets and reports
   capture-page.ts          one page at every viewport
   assets.ts                collects, downloads, verifies and writes every asset
+  blob-media.ts            pure: traces videos played from blob: URLs back to the downloaded file
   scroll-scenes.ts         records pinned scenes, opacity curves and canvas animations
   scene-timeline.ts        pure: samples -> timeline -> boundaries; curve simplification
   hover-states.ts          hovers each distinct control and records what changes
@@ -50,8 +53,10 @@ plan/                      npm run plan
   owned-files.ts           which file each section builder owns
 
 mirror/                    npm run mirror, mirror-serve
-  mirror-site.ts           saves the original pages and every same-site file at its path; --fill
-  mirror-paths.ts          pure: URL -> file path, absolute -> relative links
+  mirror-site.ts           saves the original pages, every same-site file at its path and the site's
+                           CDN files under _ext/; downloads media whole; --fill
+  mirror-paths.ts          pure: URL -> file path, link rewriting to the mirror origin, CDN detection
+  flight-text.ts           pure: rewriting React Server Components streams without breaking them
 
 export/                    npm run export:html, seo-files, preview, dev:html
   export-html.ts / html-assets.ts   plain-HTML export (runtime / pure)

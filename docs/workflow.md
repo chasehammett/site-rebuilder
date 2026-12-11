@@ -34,6 +34,15 @@ npm run mirror-serve -- <site> --fill          # on :4100
 
 A working offline copy: original HTML, CSS and JavaScript at their original paths, so the site's own scripts run unchanged. Use it as a fallback deliverable, as a reference while rebuilding a complex interaction, or as a 100% baseline for compare (`--local http://localhost:4100`). `--fill` fetches any file the site's scripts ask for that the mirror pass missed. `MIRROR.md` lists what still loads from third parties and what cannot work without a server (forms, APIs).
 
+What the mirror handles so the copy actually runs:
+
+- **The site's CDNs.** Hosts that serve its styles or fonts, or carry its name (`b.stripecdn.com` for stripe.com), are copied under `_ext/<host>/`. Their root-relative CSS paths are rebased, and `mirror-serve` also looks in those folders for root-relative requests, since some sites only use their CDN on their real hostname.
+- **Absolute URLs.** Links to the site and its CDNs become `__MIRROR_ORIGIN__`, which `mirror-serve` replaces with its own address. Code that builds or parses absolute URLs (Next.js does) keeps working, so always serve the copy with `mirror-serve`.
+- **React Server Components streams** (Next.js, vinext) are rewritten row by row. Length-prefixed text rows are never changed, because one wrong byte count makes the page fail to load.
+- **Video and audio** arrive in byte ranges during the browse, so they are downloaded whole afterwards.
+- **Files and folders with the same name** (`/wss/fonts` and `/wss/fonts/a.woff2`): extensionless files are stored as `fonts.__file.css` and served with the right type.
+- **Subresource integrity** hashes are removed, since rewritten files no longer match them.
+
 ## 2. Audit
 
 Runs automatically with capture; run it alone on any URL with `npm run audit -- https://site.com [--crawl]`. Read `research/<site>/audit.md`. It groups issues by where the fix belongs. Everything under "Fix in the rebuild" should be fixed in the copy rather than reproduced. See [audit-checks.md](audit-checks.md).

@@ -24,6 +24,8 @@ The repo includes a small fictional business page with real-world problems plant
 
 On a real production site with a scroll-driven canvas animation, the offline mirror scored 100% against the live site on mobile, tablet and desktop.
 
+On six JavaScript- and animation-heavy sites (Apple, Stripe, Linear, GSAP, Lusion and Framer), the offline mirror scored 93.6% to 100% on five and 69% to 90% on Lusion, a full WebGL site whose live 3D scene and video never render the same frame twice. Getting there took 12 fixes found by that run; see [docs/heavy-site-tests.md](docs/heavy-site-tests.md).
+
 ## What it does
 
 ```
@@ -74,7 +76,7 @@ All commands: `npm run help`.
 
 - **TypeScript on Node with Playwright**, run directly with Node's type stripping (no build step for the tools).
 - **Measured, not eyeballed.** Pixel diffs run inside the browser on canvases, so no image library is needed. Scores combine pixel drift with height errors, because a wrong height shifts everything below it.
-- **Pure logic is kept separate from browser code.** Checks, scoring, URL rules and curve math are plain functions with unit tests: 308 tests, a 95% coverage gate (currently 99% of lines), plus a test that keeps the audit docs in sync with the code.
+- **Pure logic is kept separate from browser code.** Checks, scoring, URL rules and curve math are plain functions with unit tests: 314 tests, a 95% coverage gate (currently 99% of lines), plus a test that keeps the audit docs in sync with the code.
 - **No third-party services.** The static server, image diffing, WebP encoding (Chromium's own encoder), font-width math and robots/sitemap generation are all in the repo.
 - **Production features borrowed from Hugo, without the dependency:** measured responsive images, a content-hashed image cache, redirects for old URLs, fingerprinted assets, a broken-link gate and live reload ([docs/shipping.md](docs/shipping.md#where-the-ideas-came-from)).
 - **CI** on GitHub Actions and GitLab: lint, typecheck, tests, build, then compare and audit every committed rebuild.
@@ -107,6 +109,7 @@ The repo is also built to be used by agents: `AGENTS.md` and the `/rebuild` skil
 - [Clone kit](docs/clone-kit.md): pinned scroll scenes and recorded canvas animations
 - [Parallel builds](docs/parallel-builds.md): work orders and file ownership
 - [Research layout](docs/research-layout.md): every output file
+- [Heavy-site test run](docs/heavy-site-tests.md): Apple, Stripe, Linear, GSAP, Lusion and Framer, before and after
 - [CI](docs/ci.md) and [Testing](docs/testing.md)
 
 ## Limits

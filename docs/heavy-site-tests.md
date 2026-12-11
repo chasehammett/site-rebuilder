@@ -19,10 +19,12 @@ December 2026. One page per site, mobile (390px) and desktop (1440px), on a 2-co
 | Stripe | 75.4% / 81.4% (CDN files blocked offline) | **97.5%** / **93.6%** |
 | Linear | 100% / 100% (but see below) | **100%** / **100%**, passes |
 | GSAP | 98.0% / 95.4% | **99.4%** / **96.9%** |
-| Lusion | 7.8% / 4.9% (WebGL assets missing) | LUSION_RESULT |
+| Lusion | 7.8% / 4.9% (WebGL assets missing) | **89.7%** / **69.4%** (see below) |
 | Framer | not run before the fixes | **99.7%** / **97.5%** |
 
 Linear's first 100% was on the old mirror. Copying CDN files without the stream-aware rewrite (below) broke the page entirely, which is how that bug was found; the final 100% is with everything in.
+
+Lusion's remaining gap on desktop is the video reel and the live 3D scene: in the mirror the reel plays, but at a different point in its loop than when the live site was filmed, so those frames differ by about 60% while showing the same content.
 
 Compare still marks every mirror except Linear as FAIL because its health rule counts any failed request, and offline those are analytics beacons (Adobe, Cloudflare RUM, Stripe's `r.stripe.com`, ad pixels) plus, on Stripe, two Next.js build manifests only fetched for in-app navigation. None affect what is rendered. The rule is strict on purpose: a rebuild should have no failed requests.
 
@@ -56,7 +58,7 @@ Mirror:
 - **The site's CDNs** are copied under `_ext/<host>/`, CDN stylesheets' root-relative paths are rebased, and `mirror-serve` falls back to those folders for root-relative requests.
 - **Absolute URLs** point at a placeholder that `mirror-serve` fills with its own address. Turning them root-relative broke code that builds URLs (`"/" + "/path"` is not a URL).
 - **React Server Components streams** are rewritten row by row, leaving length-prefixed text rows untouched; changing one byte inside them makes React abort the page.
-- **Video and audio** are downloaded whole after the browse instead of keeping the first byte range.
+- **Video and audio** are downloaded whole after the browse instead of keeping the first byte range, and the static server answers byte-range requests (HTTP 206) like a real host.
 
 Also: `npm run check` failed after any mirror because the linter scanned the downloaded code.
 

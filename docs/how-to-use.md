@@ -150,7 +150,8 @@ It runs every step below on its own: it measures the site, builds the pages sect
 | `command not found: npm` | Install Node.js 22.18 or newer. |
 | A page in the copy or rebuild looks blank or broken | Open your browser's console (F12) and look for red errors; the compare report also lists them under health. |
 | Compare says FAIL but the pages look the same | Check the report's health section: failed analytics requests and similar count as failures on purpose. |
-| A 3D or video-heavy page scores low | Live animations never look the same twice, so compare the side-by-side images in the report by eye. See [heavy-site-tests.md](heavy-site-tests.md). |
+| A page scores lower than you expect | Compare the live site with itself to find the best possible score: `npm run compare -- joes-pizza-com --local https://www.joes-pizza.com`. Sites that pick content per visitor (A/B tests, rotating heroes) or run 3D physics can't match themselves either. See [heavy-site-tests.md](heavy-site-tests.md). |
+| The capture shows a popup or cookie banner | The tools close them before measuring and list what they closed in the capture's problems. A popup with an unusual close button may stay open; tell your agent or rebuild it from the frames. |
 | Capturing is very slow | 3D sites render without a graphics card here and can take 10 minutes. Use `--viewports mobile,desktop` to capture two screen sizes instead of four. |
 | `ship` says "broken link" | It lists the page and the link. Fix the link or add the missing page, then build and ship again. |
 

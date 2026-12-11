@@ -74,6 +74,10 @@ npm run compare -- <site> --all                # every captured page, plus a sum
 
 Each viewport gets a **layout score** (section by section, height errors included) and a **visitor score** (screenshots at the same scroll positions). Pass means at least 90% on both at every viewport, no health issues (console errors, failed requests, broken images, sideways scroll, files hotlinked from the source), and no missing copy. The report ranks the worst sections and links source | local | diff images.
 
+Both pages are filmed on a **frozen clock**: the same fake time, paused at the same moment, the same random numbers (`Math.random` and `crypto`), and video paused on the same frame. Live animation is therefore not counted as a difference. Without it, the same live site scored as low as 83% against itself. `--live-clock` films in real time instead. Two things it cannot freeze: work in Web Workers (some 3D physics) and content the site picks per visitor (A/B tests). To see the best score a page can reach, compare the live site with itself: `npm run compare -- <site> --local https://the-live-site.com`.
+
+Before measuring, cookie banners and popups are closed (cookie banners get "decline") so the page underneath is what gets compared. The capture lists what was closed.
+
 ## 6. Audit the rebuild
 
 ```bash

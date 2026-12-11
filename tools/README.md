@@ -6,10 +6,12 @@ The measuring code. Every npm script enters through `cli.ts`. TypeScript runs di
 cli.ts                     argument parsing and the command list (npm run help)
 
 shared/                    used by every command
-  browser.ts               viewports, loading a page like a visitor, screenshots, scroll frames
+  browser.ts               viewports, loading a page like a visitor (popups closed), screenshots,
+                           scroll and wheel frames, the frozen clock used by compare
   page-probes.ts           in-page measurements: sections (splits stacked containers, looks through
                            single-child and display: contents wrappers, keeps headers, footers and
-                           lists whole), element specs, design tokens, health
+                           lists whole), element specs, design tokens, health, popup closing
+  time-limit.ts            pure: a promise that gives up after a time limit
   research-paths.ts        where every output file lives (the only place that knows)
   site-index.ts            research/<site>/site.json read/write
   naming.ts                slugs, routes, component and file names

@@ -286,3 +286,72 @@ export function inPageHealth(): Health {
     brokenImages: [...document.images].filter((i) => i.complete && i.naturalWidth === 0 && i.getAttribute("src")).map((i) => i.currentSrc || i.src),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Popups. Cookie banners, newsletter and discount popups and similar overlays
+// cover the page and often lock its scrolling, so the tools would measure the
+// popup instead of the site. Both functions run in the page and are
+// self-contained. Cookie banners get the privacy-preserving answer (decline or
+// reject), never accept.
+
+/** Step 1: click the close, "no thanks" or decline control of each popup. Returns what was closed. */
+export function inPageClosePopups(): string[] {
+  const KEY = /cookie|consent|gdpr|onetrust|didomi|cmp|privacy|modal|popup|pop-up|newsletter|klaviyo|privy|attentive|justuno|optin|opt-in|subscribe|signup|sign-up|interstitial|overlay|lightbox|dialog|backdrop/i;
+  const CLOSE = /^(close|dismiss|no,? thanks|no thank you|not now|maybe later|decline( all)?|reject( all)?( cookies)?|deny|refuse|necessary only|only necessary|essential only|use necessary cookies only|continue without accepting|×|✕|✖|x)$/i;
+  const visible = (el: Element): boolean => {
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none" && Number(cs.opacity) > 0.05;
+  };
+  const popupOf = (el: Element): Element | null => {
+    for (let e: Element | null = el; e && e !== document.body; e = e.parentElement) {
+      if (e.matches('[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open]')) return e;
+      const cs = getComputedStyle(e);
+      if ((cs.position === "fixed" || cs.position === "sticky") && KEY.test(`${e.id} ${e.getAttribute("class") ?? ""} ${e.getAttribute("aria-label") ?? ""}`)) return e;
+    }
+    return null;
+  };
+  const closed: string[] = [];
+  const done = new Set<Element>();
+  for (const b of document.querySelectorAll('button, [role="button"], a, [aria-label]')) {
+    if (!visible(b)) continue;
+    const aria = b.getAttribute("aria-label") ?? "";
+    const label = (aria || b.textContent || "").replace(/\s+/g, " ").trim();
+    if (!CLOSE.test(label) && !/^close\b/i.test(aria)) continue;
+    const popup = popupOf(b);
+    if (!popup || done.has(popup)) continue;
+    done.add(popup);
+    (b as HTMLElement).click();
+    closed.push(`${label} (${(popup.getAttribute("aria-label") || popup.id || String(popup.getAttribute("class") ?? popup.tagName)).slice(0, 50)})`);
+  }
+  return closed;
+}
+
+/**
+ * Step 2, after the close buttons had time to work: hide popups that are still
+ * showing (only ones marked as dialogs or named like popups, never just any
+ * full-screen element: some sites are one fixed canvas), and if anything was
+ * dealt with, unlock scrolling the popup locked. Returns what was hidden.
+ */
+export function inPageHidePopups(anyClosed: boolean): string[] {
+  const KEY = /cookie|consent|gdpr|onetrust|didomi|modal|popup|pop-up|newsletter|klaviyo|privy|attentive|justuno|optin|opt-in|signup|sign-up|interstitial|overlay|lightbox|backdrop/i;
+  const hidden: string[] = [];
+  for (const el of document.querySelectorAll("body *")) {
+    const cs = getComputedStyle(el);
+    if (cs.position !== "fixed" || cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) < 0.05) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width * r.height < innerWidth * innerHeight * 0.15) continue;
+    const named = KEY.test(`${el.id} ${el.getAttribute("class") ?? ""} ${el.getAttribute("aria-label") ?? ""}`);
+    const dialog = el.matches('[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open]');
+    if (!named && !dialog) continue;
+    if (el.querySelector("main, [role=main]") || el.contains(document.querySelector("h1"))) continue; // the page itself, not a popup over it
+    (el as HTMLElement).style.setProperty("display", "none", "important");
+    hidden.push((el.getAttribute("aria-label") || el.id || String(el.getAttribute("class") ?? el.tagName)).slice(0, 50));
+  }
+  if (anyClosed || hidden.length) {
+    for (const el of [document.documentElement, document.body]) {
+      if (/hidden|clip/.test(getComputedStyle(el).overflowY)) el.style.setProperty("overflow", "visible", "important");
+    }
+  }
+  return hidden;
+}

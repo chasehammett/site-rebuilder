@@ -1,6 +1,8 @@
 // Classify the scripts and runtime data a site loads, and say what the
 // rebuild should do with each. Pure: works on URLs and a little content.
 
+import { fitPath } from "../shared/naming.ts";
+
 export type ScriptRole =
   | "analytics"
   | "tag-manager"
@@ -113,5 +115,5 @@ export function scriptSavePath(url: string, resourceType: string, body: Buffer |
     const head = (typeof body === "string" ? body.slice(0, 64) : body.subarray(0, 64).toString("utf8")).trimStart();
     path += resourceType === "script" ? ".js" : /^[[{]/.test(head) ? ".json" : ".txt";
   }
-  return path.replace(/[^a-zA-Z0-9._/-]/g, "_");
+  return fitPath(path.replace(/[^a-zA-Z0-9._/-]/g, "_"));
 }

@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import type { Page, Response } from "playwright";
 import { bullets, formatBytes, mdTable } from "../shared/markdown.ts";
 import { sitePaths } from "../shared/research-paths.ts";
+import { fitName } from "../shared/naming.ts";
 import { classifyScript, scriptSavePath, type ScriptRole } from "./script-catalog.ts";
 
 const MAX_BYTES = 60 * 1024 * 1024;
@@ -98,7 +99,7 @@ export class ScriptCollector {
         await writeFile(join(s.scriptsDir, path), body);
       } catch {
         // A file already sits where a folder is needed (or the reverse): save it flat instead.
-        path = `_flat/${createHash("sha1").update(rel).digest("hex").slice(0, 12)}-${rel.split("/").pop()}`;
+        path = `_flat/${createHash("sha1").update(rel).digest("hex").slice(0, 12)}-${fitName(rel.split("/").pop() ?? "file")}`;
         taken.add(path);
         await mkdir(dirname(join(s.scriptsDir, path)), { recursive: true });
         await writeFile(join(s.scriptsDir, path), body);

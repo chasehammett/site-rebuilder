@@ -1,5 +1,7 @@
 // How sites, pages and downloaded files are named on disk.
 
+import { createHash } from "node:crypto";
+
 /** "Crème Brûlée Café" -> "Creme Brulee Cafe": strip accents so names stay ASCII without losing letters. */
 export function ascii(s: string): string {
   return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -52,3 +54,21 @@ export function assetFileName(url: string, format: string, hash: string, taken: 
   taken.add(name);
   return name;
 }
+
+/** Longest file or folder name written to disk; Linux and macOS allow 255 bytes. */
+export const MAX_NAME_BYTES = 150;
+
+/**
+ * Shorten an over-long file or folder name (tracking URLs can carry hundreds of
+ * characters in one path segment): a readable start, a hash of the whole name,
+ * and the original extension.
+ */
+export function fitName(name: string, max = MAX_NAME_BYTES): string {
+  if (Buffer.byteLength(name) <= max) return name;
+  const ext = /\.[a-z0-9]{1,8}$/i.exec(name)?.[0] ?? "";
+  const hash = createHash("sha1").update(name).digest("hex").slice(0, 12);
+  return `${name.slice(0, 60)}-${hash}${ext}`;
+}
+
+/** fitName applied to every segment of a relative path. */
+export const fitPath = (path: string): string => path.split("/").map((s) => fitName(s)).join("/");

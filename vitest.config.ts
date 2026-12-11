@@ -21,6 +21,7 @@ export default defineConfig({
         "tools/compare/{scoring,copy-check,compare-report}.ts",
         "tools/export/{html-assets,seo-render,fingerprint}.ts",
         "tools/mirror/flight-text.ts",
+        "tools/shared/time-limit.ts",
         "tools/ship/{responsive,img-tags,flight-payload,redirects,hosting-config,link-check,ship-report}.ts",
         "tools/plan/owned-files.ts",
         "src/components/clone-kit/scene-math.ts",

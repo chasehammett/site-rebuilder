@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isVirtualScroll } from "../../shared/browser.ts";
-import { namesAt, scrollStops } from "../../shared/geometry.ts";
+import { clampClip, namesAt, scrollStops } from "../../shared/geometry.ts";
 
 describe("namesAt", () => {
   it("names the sections overlapping a span", () => {
@@ -41,5 +41,21 @@ describe("isVirtualScroll", () => {
     expect(isVirtualScroll(844, 844)).toBe(true);
     expect(isVirtualScroll(845, 844)).toBe(true);
     expect(isVirtualScroll(2000, 844)).toBe(false);
+  });
+});
+
+describe("clampClip", () => {
+  it("keeps boxes inside the page", () => {
+    expect(clampClip({ x: 0, y: 100, w: 390, h: 500 }, 390, 5000, 8000)).toEqual({ x: 0, y: 100, width: 390, height: 500 });
+  });
+
+  it("trims boxes that spill past the page edges or the height limit", () => {
+    expect(clampClip({ x: -10, y: 4800, w: 420, h: 600 }, 390, 5000, 8000)).toEqual({ x: 0, y: 4800, width: 390, height: 200 });
+    expect(clampClip({ x: 0, y: 0, w: 390, h: 20000 }, 390, 30000, 8000)).toEqual({ x: 0, y: 0, width: 390, height: 8000 });
+  });
+
+  it("drops boxes with nothing on the page", () => {
+    expect(clampClip({ x: 0, y: 5000, w: 390, h: 300 }, 390, 5000, 8000)).toBeNull();
+    expect(clampClip({ x: 400, y: 0, w: 100, h: 300 }, 390, 5000, 8000)).toBeNull();
   });
 });

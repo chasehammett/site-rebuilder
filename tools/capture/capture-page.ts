@@ -5,7 +5,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Browser } from "playwright";
-import { frameStops, fullScreenshot, isVirtualScroll, MAX_HEIGHT, newContext, openAndSettle, PAGE_MAX_HEIGHT, scrollFrames, type Viewport, wheelFrames } from "../shared/browser.ts";
+import { clearedPopups, frameStops, fullScreenshot, isVirtualScroll, MAX_HEIGHT, newContext, openAndSettle, PAGE_MAX_HEIGHT, scrollFrames, type Viewport, wheelFrames } from "../shared/browser.ts";
+import { clampClip } from "../shared/geometry.ts";
 import { pageSlug } from "../shared/naming.ts";
 import { inPageDesign, inPageSections, type DesignInfo, type SectionInfo } from "../shared/page-probes.ts";
 import { pagePaths, rel, sitePaths } from "../shared/research-paths.ts";
@@ -64,6 +65,8 @@ export async function capturePage(browser: Browser, url: string, site: string, c
     assets.attach(tab);
     scripts.attach(tab, page);
     await openAndSettle(tab, url, vp);
+    const popups = clearedPopups(tab);
+    if (popups.length) result.problems.push(`${vp.name}: popups were closed before measuring (${popups.join("; ")}). The rebuild may need them too; the scripts list says which service runs them.`);
     result.finalUrl = tab.url();
     scripts.addTags(result.finalUrl, page, await tab.evaluate(probeScriptTags));
 
@@ -115,12 +118,18 @@ export async function capturePage(browser: Browser, url: string, site: string, c
     }
     const sectionShots: string[] = [];
     if (DETAILED.has(vp.name)) {
+      const page = await tab.evaluate(() => ({ w: document.documentElement.scrollWidth, h: document.documentElement.scrollHeight }));
       for (const sec of sections) {
-        const b = sec.box;
         // Clipped screenshots work at any depth, so sections below the full-page limit get crops too.
-        if (b.y >= PAGE_MAX_HEIGHT || b.w < 1 || b.h < 1) continue;
+        const clip = sec.box.y < PAGE_MAX_HEIGHT ? clampClip(sec.box, page.w, page.h, SECTION_MAX_HEIGHT) : null;
+        if (!clip) continue;
         const p = join(paths.screensSections, `${vp.name}-${sec.name.slice(0, 3)}.png`);
-        await tab.screenshot({ path: p, fullPage: true, animations: "disabled", clip: { x: b.x, y: b.y, width: b.w, height: Math.min(b.h, SECTION_MAX_HEIGHT) } });
+        try {
+          await tab.screenshot({ path: p, fullPage: true, animations: "disabled", clip });
+        } catch (e) {
+          result.problems.push(`${vp.name}: no crop for section ${sec.name}: ${(e as Error).message.split("\n")[0]}`);
+          continue;
+        }
         sectionShots.push(local(p));
       }
     }

@@ -8,6 +8,7 @@ import { gotoChecked, launch, newContext, openAndSettle, VIEWPORTS } from "../sh
 import { pageSlug, siteSlug } from "../shared/naming.ts";
 import { pagePaths, sitePaths } from "../shared/research-paths.ts";
 import { sniffFormat } from "../shared/sniff.ts";
+import { withTimeLimit } from "../shared/time-limit.ts";
 import { probeFacts, probeTiming } from "./audit-probe.ts";
 import { renderAudit } from "./audit-report.ts";
 import { checkPage, checkSite, mergeIssues } from "./checks/index.ts";
@@ -66,11 +67,15 @@ export async function auditPageFacts(browser: Browser, url: string): Promise<Pag
     await openAndSettle(page, url, vp, true);
     const probed = await page.evaluate(probeFacts);
 
+    // Stop collecting first: pages that keep making requests (heartbeats, polling)
+    // would otherwise grow the list while it is being read, and never finish.
+    collecting = false;
     const resources: ResourceFact[] = [];
     const formats = new Map<string, string>();
-    for (const r of responses) {
-      const bytes = await r.size;
-      const head = await r.head;
+    for (const r of [...responses]) {
+      // A response that never completes (streaming, long polling) must not stall the audit.
+      const bytes = await withTimeLimit(r.size, 5_000, 0);
+      const head = await withTimeLimit(r.head, 1_000, null);
       if (head) formats.set(r.url, sniffFormat(head).format);
       resources.push({ url: r.url, type: r.type, bytes, status: r.status });
     }

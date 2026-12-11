@@ -29,3 +29,16 @@ export function scrollStops(scrollHeight: number, viewportHeight: number, maxFra
   stops.push(last);
   return [...new Set(stops)];
 }
+
+/**
+ * A section's screenshot rectangle, clamped to the page and to `maxHeight`, or
+ * null if nothing of it is on the page (a box can extend past the page edges,
+ * and Playwright refuses a clip outside the image).
+ */
+export function clampClip(box: { x: number; y: number; w: number; h: number }, pageWidth: number, pageHeight: number, maxHeight: number): { x: number; y: number; width: number; height: number } | null {
+  const x = Math.max(0, box.x);
+  const y = Math.max(0, box.y);
+  const right = Math.min(pageWidth, box.x + box.w);
+  const bottom = Math.min(pageHeight, box.y + box.h, y + maxHeight);
+  return right - x >= 1 && bottom - y >= 1 ? { x, y, width: right - x, height: bottom - y } : null;
+}

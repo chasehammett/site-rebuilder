@@ -68,5 +68,7 @@ describe("scriptSavePath", () => {
     expect(scriptSavePath("https://linear.app/customers/team", "fetch", "plain")).toBe("linear.app/customers/team.txt");
     expect(scriptSavePath("https://a.com/chunk", "script", "x")).toBe("a.com/chunk.js");
     expect(scriptSavePath("https://a.com/caf%C3%A9 x", "fetch", "[1]")).toBe("a.com/caf_C3_A9_20x.json");
+    // Tracking URLs can pack hundreds of characters into one segment; the saved name must still fit.
+    expect(scriptSavePath(`https://a.com/ddm/${"p=1;".repeat(100)}`, "fetch", "x").split("/").every((s) => Buffer.byteLength(s) <= 150)).toBe(true);
   });
 });

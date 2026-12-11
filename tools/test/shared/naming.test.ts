@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assetFileName, fileSafe, localRoute, pageSlug, sectionComponentName, siteSlug } from "../../shared/naming.ts";
+import { assetFileName, fileSafe, fitName, fitPath, localRoute, pageSlug, sectionComponentName, siteSlug } from "../../shared/naming.ts";
 import { localUrlFor } from "../../shared/local-url.ts";
 
 describe("siteSlug", () => {
@@ -78,5 +78,20 @@ describe("assetFileName", () => {
 
   it("falls back to 'asset' when the URL has no basename", () => {
     expect(assetFileName("https://a.com/", "png", "ffff", new Set())).toBe("asset.png");
+  });
+});
+
+describe("fitName and fitPath", () => {
+  it("keeps normal names and shortens over-long ones, keeping the extension", () => {
+    expect(fitName("app.min.js")).toBe("app.min.js");
+    const long = `${"x".repeat(400)}.gif`;
+    const short = fitName(long);
+    expect(Buffer.byteLength(short)).toBeLessThanOrEqual(150);
+    expect(short).toMatch(/^x{60}-[0-9a-f]{12}\.gif$/);
+    expect(fitName(`${"y".repeat(400)}.gif`)).not.toBe(short);
+  });
+
+  it("shortens each segment of a path", () => {
+    expect(fitPath(`a.com/ddm/${"z".repeat(300)}`).split("/").map((s) => s.length)).toEqual([5, 3, 73]);
   });
 });

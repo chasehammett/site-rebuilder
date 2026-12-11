@@ -45,8 +45,11 @@ site-rebuilder commands (pass arguments after --, e.g. npm run capture -- https:
       Write one work order per section so builders can work in parallel.
 
   compare <site|url> [--page home | --all] [--section s03] [--local http://localhost:3000]
-          [--threshold 0.1] [--viewports mobile,desktop]
+          [--threshold 0.1] [--viewports mobile,desktop] [--live-clock]
       Score the rebuild against the source. Exit code 0 only on PASS.
+      Both pages are filmed on the same frozen clock (same moment, same random numbers,
+      videos on the same frame), so live animations do not count as differences.
+      --live-clock films them in real time instead.
 
   mirror <url> [--crawl] [--max-pages 25]
       Working offline copy in mirror/<site>/: original HTML, CSS, JS and every file the
@@ -71,7 +74,7 @@ site-rebuilder commands (pass arguments after --, e.g. npm run capture -- https:
       broken-link check. Exit code 1 on any broken internal link.
       Run after npm run build (Next, writes into out/) or npm run export:html (HTML).
 
-  verify [--local http://localhost:4000] [--threshold 0.1]
+  verify [--local http://localhost:4000] [--threshold 0.1] [--live-clock]
       For CI: compare every captured page of every site and audit the rebuild.
       Run against the production build. Exit code 0 only if everything passes.
 `;
@@ -148,7 +151,7 @@ async function main(): Promise<number> {
       const localBase = str(flags.local) ?? "http://localhost:3000";
       const threshold = Number(str(flags.threshold) ?? 0.1);
       console.log(`Comparing ${pages.length} page(s) of ${site} with ${localBase}${str(flags.section) ? `, section ${flags.section} only` : ""}`);
-      const r = await compareSite({ site, pages, localBase, viewports: pickViewports(str(flags.viewports)), threshold, worst: Number(str(flags.worst) ?? 3), section: str(flags.section) });
+      const r = await compareSite({ site, pages, localBase, viewports: pickViewports(str(flags.viewports)), threshold, worst: Number(str(flags.worst) ?? 3), section: str(flags.section), freeze: !flags["live-clock"] });
       for (const row of r.rows) console.log(`${row.result?.pass ? "PASS" : "FAIL"} ${row.route} ${row.result ? row.result.reportPath : row.error}`);
       return r.pass ? 0 : 1;
     }
@@ -170,7 +173,7 @@ async function main(): Promise<number> {
       // (Lusion sets its CDN path only on lusion.co), so each copied CDN folder is a fallback root.
       const meta = JSON.parse(await readFile(join(dir, "mirror.json"), "utf8").catch(() => "{}")) as { cdns?: string[] };
       const roots = [dir, ...(meta.cdns ?? []).map((host) => join(dir, "_ext", host))];
-      await startStaticServer({ roots, port, originToken: MIRROR_ORIGIN, onMissing: flags.fill ? (path) => fillFromOrigin(dir, path) : undefined });
+      await startStaticServer({ roots, port, originToken: MIRROR_ORIGIN, onMissing: flags.fill ? (path, search) => fillFromOrigin(dir, path, search) : undefined });
       console.log(`Serving ${rel(sitePaths(site).mirrorDir)}/ at http://localhost:${port} (Ctrl+C to stop)`);
       return new Promise<number>(() => undefined); // keep serving
     }
@@ -225,7 +228,7 @@ async function main(): Promise<number> {
       for (const site of sites) {
         console.log(`\n== ${site}`);
         const pages = await pagesToCompare(site, { all: true });
-        const r = await compareSite({ site, pages, localBase, viewports: pickViewports(str(flags.viewports)), threshold: Number(str(flags.threshold) ?? 0.1), worst: 3 });
+        const r = await compareSite({ site, pages, localBase, viewports: pickViewports(str(flags.viewports)), threshold: Number(str(flags.threshold) ?? 0.1), worst: 3, freeze: !flags["live-clock"] });
         const auditCode = await auditRebuild(site, localBase);
         ok = ok && r.pass && auditCode === 0;
       }

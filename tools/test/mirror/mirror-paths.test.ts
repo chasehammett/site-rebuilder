@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { brandOf, cdnHosts, extensionFor, externalPath, isText, mirrorPath, rebaseRootRelative, rewriteHosts, rewriteOrigins, stripIntegrity } from "../../mirror/mirror-paths.ts";
+import { brandOf, cdnHosts, isJsonp, extensionFor, externalPath, isText, mirrorPath, rebaseRootRelative, rewriteHosts, rewriteOrigins, stripIntegrity } from "../../mirror/mirror-paths.ts";
 
 const ORIGIN = "https://www.shop.org";
 
@@ -29,6 +29,10 @@ describe("mirrorPath", () => {
     expect(mirrorPath("https://www.shop.org/wss/fonts/sf.woff2", ORIGIN, false, "font/woff2")).toBe("wss/fonts/sf.woff2");
     expect(mirrorPath("https://www.shop.org/api/items", ORIGIN, false, "application/json")).toBe("api/items.__file.json");
     expect(mirrorPath("https://www.shop.org/about", ORIGIN, true, "text/html")).toBe("about/index.html");
+  });
+
+  it("skips files whose path segment is too long to be a file name", () => {
+    expect(mirrorPath(`https://www.shop.org/metrics/ddm/activity/src=1;${"a=b;".repeat(80)}`, ORIGIN, false, "image/gif")).toBeNull();
   });
 
   it("maps content types to extensions", () => {
@@ -91,5 +95,15 @@ describe("site CDNs", () => {
 
   it("strips integrity hashes", () => {
     expect(stripIntegrity(`<script src="/a.js" integrity="sha384-abc" crossorigin></script><link integrity='x' href="/b.css">`)).toBe(`<script src="/a.js" crossorigin></script><link href="/b.css">`);
+  });
+});
+
+describe("isJsonp", () => {
+  it("spots JSONP requests by their callback parameter", () => {
+    expect(isJsonp("https://go.webflow.com/index.php/form/getForm?munchkinId=1&form=2&callback=jQuery3710_1796990557223")).toBe(true);
+    expect(isJsonp("https://api.x.com/a?jsonp=cb_12")).toBe(true);
+    expect(isJsonp("https://api.x.com/a?cb=1234")).toBe(false); // a cache-buster number, not a function name
+    expect(isJsonp("https://cdn.x.com/app.js?v=2")).toBe(false);
+    expect(isJsonp("not a url")).toBe(false);
   });
 });

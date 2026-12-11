@@ -17,6 +17,7 @@ export interface CompareRun {
   localBase: string; // e.g. http://localhost:3000
   viewports: Viewport[];
   threshold: number;
+  freeze?: boolean;
   worst: number;
   section?: string;
 }
@@ -30,7 +31,7 @@ export async function compareSite(run: CompareRun): Promise<{ pass: boolean; row
       try {
         const result = await comparePage(browser, {
           site: run.site, page: p.page, source: p.url, local, viewports: run.viewports,
-          threshold: run.threshold, worst: run.worst, section: run.section,
+          threshold: run.threshold, worst: run.worst, section: run.section, freeze: run.freeze,
         });
         rows.push({ page: p.page, route: p.route, result });
       } catch (e) {

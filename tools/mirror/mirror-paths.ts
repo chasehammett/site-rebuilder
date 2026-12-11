@@ -42,6 +42,9 @@ export function mirrorPath(url: string, origin: string, isDocument: boolean, con
   if (path.endsWith("/")) path += "index.html";
   else if (isDocument && !/\.[a-z0-9]{1,6}$/i.test(path)) path += "/index.html";
   else if (contentType !== undefined && !/\.[a-z0-9]{1,6}$/i.test(path)) path += `${ADDED_EXTENSION}${extensionFor(contentType)}`;
+  // A path segment too long for a file name (tracking pixels pack hundreds of characters into one)
+  // cannot be stored at its real path, and the mirror serves files only at their real paths: skip it.
+  if (path.split("/").some((segment) => Buffer.byteLength(segment) > 240)) return null;
   return path.replace(/^\//, "");
 }
 
@@ -143,4 +146,18 @@ export function rebaseRootRelative(css: string, host: string): string {
 /** Remove subresource-integrity hashes: rewritten files no longer match them and the browser would refuse to run them. */
 export function stripIntegrity(html: string): string {
   return html.replace(/\s+integrity\s*=\s*("[^"]*"|'[^']*')/gi, "");
+}
+
+/**
+ * JSONP requests (?callback=jQuery123_456) return a script that calls a
+ * function named in the request, and the name changes on every page load. A
+ * stored copy calls a function that no longer exists, so these always load live.
+ */
+export function isJsonp(url: string): boolean {
+  try {
+    const params = new URL(url).searchParams;
+    return ["callback", "jsonp", "jsoncallback", "cb"].some((k) => /^[A-Za-z_$][\w$.]*$/.test(params.get(k) ?? ""));
+  } catch {
+    return false;
+  }
 }

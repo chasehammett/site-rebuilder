@@ -25,7 +25,8 @@ export interface ServerOptions {
   roots: string[]; // absolute folders, searched in order
   port: number;
   includes?: boolean; // resolve <!-- include partials/... --> in HTML from the first root
-  onMissing?: (path: string) => Promise<Buffer | null>; // last chance before a 404 (mirror --fill)
+  /** Last chance before a 404 (mirror --fill). Gets the query too: JSONP requests are answered live. */
+  onMissing?: (path: string, search: string) => Promise<Buffer | { body: Buffer; type: string } | null>;
   liveReload?: boolean;
   /** Replace this placeholder in text responses with the server's own origin (the mirror's CDN references). */
   originToken?: string;
@@ -127,10 +128,11 @@ export function startStaticServer({ roots, port, includes = false, onMissing, li
       }
       return;
     }
-    const filled = onMissing ? await onMissing(path) : null;
+    const filled = onMissing ? await onMissing(path, new URL(req.url ?? "/", "http://localhost").search) : null;
     if (filled) {
-      res.writeHead(200, { "content-type": TYPES[extname(path).toLowerCase()] ?? "application/octet-stream" });
-      res.end(filled);
+      const typed = Buffer.isBuffer(filled) ? { body: filled, type: TYPES[extname(path).toLowerCase()] ?? "application/octet-stream" } : filled;
+      res.writeHead(200, { "content-type": typed.type });
+      res.end(typed.body);
       return;
     }
     const notFound = await find(roots, "/404.html");

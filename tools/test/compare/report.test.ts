@@ -28,6 +28,10 @@ describe("healthIssues", () => {
 describe("renderReport", () => {
   it("summarises viewports and ranks the worst sections with their images", () => {
     const md = renderReport(OPTS, [result()], false);
+    expect(md).toContain("**Clock**: live (--live-clock)");
+    expect(renderReport({ ...OPTS, freeze: true }, [result()], false)).toContain("**Clock**: frozen.");
+    expect(renderReport({ ...OPTS, freeze: true, clockNote: "page stopped responding on the frozen clock (pausing); filmed on the live clock instead" }, [result()], false))
+      .toContain("**Clock**: live. The frozen clock was tried first, but page stopped responding on the frozen clock (pausing); filmed on the live clock instead.");
     expect(md).toContain("# Compare: FAIL");
     expect(md).toContain("| desktop | 95.0% | close | 98.0% | 95.0% | sections | 2000 -> 1990 | 0 | 0 |");
     expect(md).toContain("| desktop | s02 Hero | 20.0% | -10.0% | broken | desktop-s02-hero.png |");

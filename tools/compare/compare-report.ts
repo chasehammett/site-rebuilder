@@ -14,7 +14,12 @@ export function renderReport(o: CompareOptions, results: ViewportResult[], pass:
   out.push(`# Compare: ${pass ? "PASS" : "FAIL"}`, "");
   out.push(`Source ${o.source} vs local ${o.local}. Pass needs every viewport at or above ${pct(1 - o.threshold)} match on both scores, no health issues, and no missing copy.`, "");
   out.push("- **Layout score**: section by section (or whole page) over the full-page capture, counting height errors.");
-  out.push("- **Visitor score**: viewport frames at the same scroll positions, i.e. what someone scrolling actually sees.", "");
+  out.push("- **Visitor score**: viewport frames at the same scroll positions, i.e. what someone scrolling actually sees.");
+  out.push(o.clockNote
+    ? `- **Clock**: live. The frozen clock was tried first, but ${o.clockNote}.`
+    : o.freeze
+    ? "- **Clock**: frozen. Both pages were filmed at the same moment with the same random numbers and videos on the same frame, so live animation does not count as a difference."
+    : "- **Clock**: live (--live-clock). Animations were filmed in real time and can differ between the two pages even when nothing is wrong.", "");
   out.push(mdTable(["Viewport", "Match", "Grade", "Layout score", "Visitor score", "Scored by", "Height source -> local", "Health issues", "Missing lines"],
     results.map((r) => [r.viewport, pct(1 - r.penalty), grade(r.penalty), pct(1 - r.structural), pct(1 - r.framePenalty), r.mode, `${r.sourceHeight} -> ${r.localHeight}`, healthIssues(r), r.missingText.length])));
 

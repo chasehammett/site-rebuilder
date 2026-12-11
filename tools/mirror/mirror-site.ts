@@ -14,7 +14,7 @@ import { bullets, formatBytes, mdTable } from "../shared/markdown.ts";
 import { siteSlug } from "../shared/naming.ts";
 import { rel, sitePaths } from "../shared/research-paths.ts";
 import { isFlightPayload, rewriteFlightChunks, rewriteHtmlWithFlight } from "./flight-text.ts";
-import { cdnHosts, externalPath, isText, mirrorPath, rebaseRootRelative, rewriteHosts, rewriteOrigins, stripIntegrity } from "./mirror-paths.ts";
+import { cdnHosts, externalPath, isJsonp, isText, mirrorPath, rebaseRootRelative, rewriteHosts, rewriteOrigins, stripIntegrity } from "./mirror-paths.ts";
 
 const MAX_BYTES = 100 * 1024 * 1024;
 
@@ -80,6 +80,10 @@ export async function mirrorSite(startUrl: string, o: { crawl: boolean; maxPages
           const req = res.request();
           const u = res.url();
           if (u.startsWith("data:") || u.startsWith("blob:") || req.method() !== "GET" || res.status() >= 300) return;
+          if (isJsonp(u)) {
+            dynamic.add(`JSONP ${u.split("?")[0]}`); // generated per request; loads live
+            return;
+          }
           if (res.status() === 206 || req.resourceType() === "media") {
             wholeLater.set(u, req.resourceType());
             if (!mirrorPath(u, origin, false)) remote.set(u.split("?")[0], req.resourceType());
@@ -190,7 +194,7 @@ function renderMirror(site: string, origin: string, pages: string[], files: Save
  * For mirror-serve --fill: fetch a path the mirror does not have from the
  * live site, save it (rewriting text like the mirror does) and return it.
  */
-export async function fillFromOrigin(dir: string, path: string): Promise<Buffer | null> {
+export async function fillFromOrigin(dir: string, path: string, search = ""): Promise<Buffer | { body: Buffer; type: string } | null> {
   const meta = JSON.parse(await readFile(join(dir, "mirror.json"), "utf8").catch(() => "{}")) as { origin?: string; cdns?: string[] };
   if (!meta.origin) return null;
   const siteOrigin = meta.origin;
@@ -198,6 +202,11 @@ export async function fillFromOrigin(dir: string, path: string): Promise<Buffer 
   // /_ext/<host>/rest comes from that CDN; anything else from the site itself.
   const ext = /^\/_ext\/([^/]+)(\/.*)$/.exec(path);
   const source = ext && cdns.includes(ext[1]) ? `https://${ext[1]}${ext[2]}` : meta.origin + path;
+  if (isJsonp(source + search)) {
+    // Generated per request: pass it through live, never store it.
+    const live = await fetch(source + search).catch(() => null);
+    return live?.ok ? { body: Buffer.from(await live.arrayBuffer()), type: live.headers.get("content-type") ?? "text/javascript" } : null;
+  }
   const res = await fetch(source).catch(() => null);
   if (!res?.ok) return null;
   const contentType = res.headers.get("content-type") ?? "";

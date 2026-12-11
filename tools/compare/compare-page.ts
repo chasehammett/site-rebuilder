@@ -3,8 +3,8 @@
 
 import { appendFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Browser } from "playwright";
-import { frameStops, fullScreenshot, isVirtualScroll, MAX_HEIGHT, newContext, openAndSettle, scrollFrames, type Frame, type Viewport, wheelFrames } from "../shared/browser.ts";
+import type { Browser, BrowserContext } from "playwright";
+import { frameStops, freezeClock, FrozenClockStuck, fullScreenshot, installClock, isVirtualScroll, MAX_HEIGHT, newContext, openAndSettle, scrollFrames, type Frame, type Viewport, wheelFrames } from "../shared/browser.ts";
 import { namesAt } from "../shared/geometry.ts";
 import { pct } from "../shared/markdown.ts";
 import { fileSafe } from "../shared/naming.ts";
@@ -36,9 +36,20 @@ interface Snapshot {
  * @param stops scroll positions to film (the source's), or [] for none
  * @param wheelCount film this many wheel-driven frames (when the source scrolls with JavaScript)
  */
-async function snapshot(browser: Browser, vp: Viewport, url: string, sourceHost: string | null, stops?: number[], wheelCount?: number): Promise<Snapshot> {
+async function snapshot(browser: Browser, vp: Viewport, url: string, sourceHost: string | null, stops?: number[], wheelCount?: number, freeze = false): Promise<Snapshot> {
   const ctx = await newContext(browser, vp);
+  try {
+    return await filmPage(ctx, vp, url, sourceHost, stops, wheelCount, freeze);
+  } catch (e) {
+    // A page stuck in its own code must not keep running: close it (with a limit, in case closing hangs too).
+    await Promise.race([ctx.close().catch(() => undefined), new Promise((done) => setTimeout(done, 10_000))]);
+    throw e;
+  }
+}
+
+async function filmPage(ctx: BrowserContext, vp: Viewport, url: string, sourceHost: string | null, stops: number[] | undefined, wheelCount: number | undefined, freeze: boolean): Promise<Snapshot> {
   const page = await ctx.newPage();
+  if (freeze) await installClock(page);
   const consoleErrors: string[] = [];
   const failedRequests: string[] = [];
   const hotlinked = new Set<string>();
@@ -60,6 +71,7 @@ async function snapshot(browser: Browser, vp: Viewport, url: string, sourceHost:
     await ctx.close();
     throw new Error(sourceHost ? `${url} returns HTTP ${status}: not rebuilt yet` : `Source ${url} returns HTTP ${status}`);
   }
+  if (freeze) await freezeClock(page);
   // Visitor views first; the full-page screenshot resizes the viewport, which some sites react to.
   const sections = await page.evaluate(inPageSections);
   const scrollHeight = await page.evaluate(() => document.documentElement.scrollHeight);
@@ -106,6 +118,8 @@ export interface CompareOptions {
   threshold: number; // max penalty, e.g. 0.1 = 90% match
   worst: number; // how many worst sections get diff images
   section?: string; // score only this section id (e.g. "s03"): fast check for one builder
+  freeze?: boolean; // film both pages on a frozen clock, videos paused on the same frame
+  clockNote?: string; // set when the frozen clock had to be abandoned for this page
 }
 
 export interface PageResult {
@@ -129,14 +143,30 @@ export async function comparePage(browser: Browser, o: CompareOptions): Promise<
   const sourceHost = new URL(o.source).host.replace(/^www\./, ""); // host includes the port
 
   const results: ViewportResult[] = [];
+  let clockNote: string | undefined;
   const diffContext = await browser.newContext();
   try {
     const diffPage = await diffContext.newPage();
+    let freeze = o.freeze ?? false;
     for (const vp of o.viewports) {
-      const src = await snapshot(browser, vp, o.source, null, o.section ? [] : undefined);
-      const loc = src.virtual && !o.section
-        ? await snapshot(browser, vp, o.local, sourceHost, undefined, src.frames.length)
-        : await snapshot(browser, vp, o.local, sourceHost, o.section ? [] : src.frames.map((f) => f.y));
+      const film = async (clockFrozen: boolean): Promise<[Snapshot, Snapshot]> => {
+        const s = await snapshot(browser, vp, o.source, null, o.section ? [] : undefined, undefined, clockFrozen);
+        const l = s.virtual && !o.section
+          ? await snapshot(browser, vp, o.local, sourceHost, undefined, s.frames.length, clockFrozen)
+          : await snapshot(browser, vp, o.local, sourceHost, o.section ? [] : s.frames.map((f) => f.y), undefined, clockFrozen);
+        return [s, l];
+      };
+      let src: Snapshot;
+      let loc: Snapshot;
+      try {
+        [src, loc] = await film(freeze);
+      } catch (e) {
+        if (!(e instanceof FrozenClockStuck)) throw e;
+        // Both pages must be filmed the same way: redo this viewport, and the rest, on the live clock.
+        freeze = false;
+        clockNote = `${e.message}; filmed on the live clock instead`;
+        [src, loc] = await film(false);
+      }
 
       // What a visitor sees: viewport frames at the same scroll positions.
       const frameScores: { y: number; mismatch: number; image: string }[] = [];
@@ -239,7 +269,7 @@ export async function comparePage(browser: Browser, o: CompareOptions): Promise<
 
   const pass = results.every((r) => r.penalty <= o.threshold && (o.section ? true : healthIssues(r) === 0 && r.missingText.length === 0));
   const reportPath = join(dir, "report.md");
-  await writeFile(reportPath, renderReport(o, results, pass));
+  await writeFile(reportPath, renderReport({ ...o, clockNote }, results, pass));
   await writeFile(join(dir, "report.json"), JSON.stringify({ pass, threshold: o.threshold, results }, null, 2));
   if (!o.section) {
     const line = `- ${new Date().toISOString()} ${pass ? "PASS" : "FAIL"} ${results.map((r) => `${r.viewport} ${pct(1 - r.penalty)}`).join(", ")}\n`;

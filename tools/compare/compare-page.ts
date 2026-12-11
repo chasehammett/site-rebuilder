@@ -4,7 +4,7 @@
 import { appendFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Browser } from "playwright";
-import { frameStops, fullScreenshot, MAX_HEIGHT, newContext, openAndSettle, scrollFrames, type Frame, type Viewport } from "../shared/browser.ts";
+import { frameStops, fullScreenshot, isVirtualScroll, MAX_HEIGHT, newContext, openAndSettle, scrollFrames, type Frame, type Viewport, wheelFrames } from "../shared/browser.ts";
 import { namesAt } from "../shared/geometry.ts";
 import { pct } from "../shared/markdown.ts";
 import { fileSafe } from "../shared/naming.ts";
@@ -22,6 +22,7 @@ interface Snapshot {
   height: number;
   distorted: boolean;
   frames: Frame[];
+  virtual: boolean; // scrolls with JavaScript; frames were taken with wheel input
   sections: SectionInfo[];
   text: string;
   linkTexts: string[];
@@ -31,7 +32,11 @@ interface Snapshot {
   hotlinked: string[];
 }
 
-async function snapshot(browser: Browser, vp: Viewport, url: string, sourceHost: string | null, stops?: number[]): Promise<Snapshot> {
+/**
+ * @param stops scroll positions to film (the source's), or [] for none
+ * @param wheelCount film this many wheel-driven frames (when the source scrolls with JavaScript)
+ */
+async function snapshot(browser: Browser, vp: Viewport, url: string, sourceHost: string | null, stops?: number[], wheelCount?: number): Promise<Snapshot> {
   const ctx = await newContext(browser, vp);
   const page = await ctx.newPage();
   const consoleErrors: string[] = [];
@@ -58,7 +63,11 @@ async function snapshot(browser: Browser, vp: Viewport, url: string, sourceHost:
   // Visitor views first; the full-page screenshot resizes the viewport, which some sites react to.
   const sections = await page.evaluate(inPageSections);
   const scrollHeight = await page.evaluate(() => document.documentElement.scrollHeight);
-  const frames = await scrollFrames(page, stops ?? frameStops(scrollHeight, vp.height, 16));
+  const virtual = isVirtualScroll(scrollHeight, vp.height);
+  const frames = stops?.length === 0 ? []
+    : wheelCount !== undefined ? await wheelFrames(page, vp, wheelCount, false)
+    : virtual ? await wheelFrames(page, vp)
+    : await scrollFrames(page, stops ?? frameStops(scrollHeight, vp.height));
   const text = [...new Set([await page.evaluate(() => document.body.innerText), ...frames.map((f) => f.text)].flatMap((t) => t.split("\n")))].join("\n");
   const linkTexts = await page.evaluate(() =>
     [...document.querySelectorAll("a[href]")].map((a) => ((a as HTMLElement).innerText || a.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim()).filter(Boolean));
@@ -66,7 +75,7 @@ async function snapshot(browser: Browser, vp: Viewport, url: string, sourceHost:
   const shot = await fullScreenshot(page);
   await ctx.close();
   const distorted = Math.abs(shot.imageHeight - Math.min(shot.scrollHeight, MAX_HEIGHT)) > 4;
-  return { png: shot.png, height: shot.scrollHeight, distorted, frames, sections, text, linkTexts, health, consoleErrors, failedRequests, hotlinked: [...hotlinked] };
+  return { virtual, png: shot.png, height: shot.scrollHeight, distorted, frames, sections, text, linkTexts, health, consoleErrors, failedRequests, hotlinked: [...hotlinked] };
 }
 
 export interface ViewportResult {
@@ -125,7 +134,9 @@ export async function comparePage(browser: Browser, o: CompareOptions): Promise<
     const diffPage = await diffContext.newPage();
     for (const vp of o.viewports) {
       const src = await snapshot(browser, vp, o.source, null, o.section ? [] : undefined);
-      const loc = await snapshot(browser, vp, o.local, sourceHost, o.section ? [] : src.frames.map((f) => f.y));
+      const loc = src.virtual && !o.section
+        ? await snapshot(browser, vp, o.local, sourceHost, undefined, src.frames.length)
+        : await snapshot(browser, vp, o.local, sourceHost, o.section ? [] : src.frames.map((f) => f.y));
 
       // What a visitor sees: viewport frames at the same scroll positions.
       const frameScores: { y: number; mismatch: number; image: string }[] = [];

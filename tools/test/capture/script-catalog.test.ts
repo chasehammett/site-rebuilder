@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyScript, libraryName } from "../../capture/script-catalog.ts";
+import { classifyScript, libraryName, scriptSavePath } from "../../capture/script-catalog.ts";
 
 const ORIGIN = "https://www.shop.org";
 const role = (url: string, type = "script"): string => classifyScript(url, ORIGIN, type).role;
@@ -54,5 +54,19 @@ describe("libraryName", () => {
     ["not a url", null],
   ])("%s -> %s", (url, name) => {
     expect(libraryName(url)).toBe(name);
+  });
+});
+
+describe("scriptSavePath", () => {
+  it("mirrors the URL path and keeps real extensions", () => {
+    expect(scriptSavePath("https://cdn.a.com/js/app.min.js?v=2", "script", "x")).toBe("cdn.a.com/js/app.min.js");
+    expect(scriptSavePath("https://a.com/data/", "fetch", "{}")).toBe("a.com/data/index.json");
+  });
+
+  it("adds an extension from the content so a file never blocks a folder of the same name", () => {
+    expect(scriptSavePath("https://linear.app/customers", "fetch", Buffer.from('  {"a":1}'))).toBe("linear.app/customers.json");
+    expect(scriptSavePath("https://linear.app/customers/team", "fetch", "plain")).toBe("linear.app/customers/team.txt");
+    expect(scriptSavePath("https://a.com/chunk", "script", "x")).toBe("a.com/chunk.js");
+    expect(scriptSavePath("https://a.com/caf%C3%A9 x", "fetch", "[1]")).toBe("a.com/caf_C3_A9_20x.json");
   });
 });

@@ -8,6 +8,7 @@ import { launch, type Viewport } from "../shared/browser.ts";
 import { localRoute, siteSlug } from "../shared/naming.ts";
 import { pagePaths, rel, sitePaths } from "../shared/research-paths.ts";
 import { writeSiteIndex } from "../shared/site-index.ts";
+import { blobProblem, matchBlob } from "./blob-media.ts";
 import { AssetCollector, fontCssFor } from "./assets.ts";
 import { renderBrief, renderContent, renderSpecs } from "./capture-report.ts";
 import { capturePage, referencedUrls, type PageCapture } from "./capture-page.ts";
@@ -40,7 +41,17 @@ export async function captureSite(startUrl: string, o: CaptureOptions): Promise<
 
     // Assets: fetch what pages reference but did not load, then write once.
     const families = pages.flatMap((p) => Object.values(p.design).flatMap((d) => d.loadedFonts.map((f) => f.family)));
-    await assets.fetchMissing(browser, pages.flatMap(referencedUrls), assets.facesFor(families));
+    await assets.fetchMissing(browser, pages.flatMap(referencedUrls), assets.facesFor(families), pages[0]?.finalUrl);
+    // Scroll videos played from blob: URLs: point them at the file they were made from.
+    const downloads = assets.downloads();
+    for (const p of pages) {
+      for (const sc of p.scenes) {
+        if (!sc.video?.src.startsWith("blob:")) continue;
+        const original = matchBlob(sc.video.blob, downloads);
+        if (original) sc.video.src = original;
+        else p.problems.push(blobProblem(sc.video.src, sc.video.blob));
+      }
+    }
     const written = await assets.writeAll();
     await assets.saveStylesheets(s.stylesheets);
     const scriptEntries = await scripts.write(site);

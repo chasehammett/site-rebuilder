@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import type { Page, Response } from "playwright";
 import { bullets, formatBytes, mdTable } from "../shared/markdown.ts";
 import { sitePaths } from "../shared/research-paths.ts";
-import { classifyScript, type ScriptRole } from "./script-catalog.ts";
+import { classifyScript, scriptSavePath, type ScriptRole } from "./script-catalog.ts";
 
 const MAX_BYTES = 60 * 1024 * 1024;
 const TYPES = new Set(["script", "xhr", "fetch", "other", "manifest"]);
@@ -93,8 +93,16 @@ export class ScriptCollector {
       let path = rel;
       if (taken.has(path)) path = path.replace(/(\.[a-z0-9]+)?$/i, (ext) => `-${createHash("sha1").update(body).digest("hex").slice(0, 8)}${ext}`);
       taken.add(path);
-      await mkdir(dirname(join(s.scriptsDir, path)), { recursive: true });
-      await writeFile(join(s.scriptsDir, path), body);
+      try {
+        await mkdir(dirname(join(s.scriptsDir, path)), { recursive: true });
+        await writeFile(join(s.scriptsDir, path), body);
+      } catch {
+        // A file already sits where a folder is needed (or the reverse): save it flat instead.
+        path = `_flat/${createHash("sha1").update(rel).digest("hex").slice(0, 12)}-${rel.split("/").pop()}`;
+        taken.add(path);
+        await mkdir(dirname(join(s.scriptsDir, path)), { recursive: true });
+        await writeFile(join(s.scriptsDir, path), body);
+      }
       return `source-scripts/${path}`;
     };
     const loading = (t?: ScriptTag): string =>
@@ -102,8 +110,7 @@ export class ScriptCollector {
 
     for (const [url, b] of this.bodies) {
       if (!b.body.length) continue;
-      const u = new URL(url);
-      const rel = `${u.hostname}${u.pathname.endsWith("/") ? `${u.pathname}index` : u.pathname}`.replace(/[^a-zA-Z0-9._/-]/g, "_");
+      const rel = scriptSavePath(url, b.resourceType, b.body);
       const c = classifyScript(url, this.origin, b.resourceType);
       entries.push({
         url, saved: await save(rel, b.body), bytes: b.body.length, resourceType: b.resourceType, ...c,

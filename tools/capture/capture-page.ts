@@ -5,7 +5,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Browser } from "playwright";
-import { frameStops, fullScreenshot, MAX_HEIGHT, newContext, openAndSettle, scrollFrames, type Viewport } from "../shared/browser.ts";
+import { frameStops, fullScreenshot, isVirtualScroll, MAX_HEIGHT, newContext, openAndSettle, PAGE_MAX_HEIGHT, scrollFrames, type Viewport, wheelFrames } from "../shared/browser.ts";
 import { pageSlug } from "../shared/naming.ts";
 import { inPageDesign, inPageSections, type DesignInfo, type SectionInfo } from "../shared/page-probes.ts";
 import { pagePaths, rel, sitePaths } from "../shared/research-paths.ts";
@@ -37,6 +37,9 @@ export interface PageCapture {
   hovers: HoverState[]; // desktop
   problems: string[];
 }
+
+/** Tallest single section crop; very tall sections are cut here. */
+const SECTION_MAX_HEIGHT = 8000;
 
 /** Viewports that also get design tokens, section crops and scene capture. */
 const DETAILED = new Set(["desktop", "mobile"]);
@@ -70,7 +73,9 @@ export async function capturePage(browser: Browser, url: string, site: string, c
     const sections = await tab.evaluate(inPageSections);
     const scrollHeight = await tab.evaluate(() => document.documentElement.scrollHeight);
 
-    const frames = await scrollFrames(tab, frameStops(scrollHeight, vp.height, 16));
+    const virtual = isVirtualScroll(scrollHeight, vp.height);
+    const frames = virtual ? await wheelFrames(tab, vp) : await scrollFrames(tab, frameStops(scrollHeight, vp.height));
+    if (virtual) result.problems.push(`${vp.name}: the page scrolls with JavaScript (the document is one screen tall), so the ${frames.length} frames were taken with wheel input. Section crops and the full-page screenshot only show the first screen; build from the frames.`);
     const framePaths: string[] = [];
     for (const [i, f] of frames.entries()) {
       const p = join(paths.screensFrames, `${vp.name}-${String(i + 1).padStart(2, "0")}-y${f.y}.png`);
@@ -112,9 +117,10 @@ export async function capturePage(browser: Browser, url: string, site: string, c
     if (DETAILED.has(vp.name)) {
       for (const sec of sections) {
         const b = sec.box;
-        if (b.y >= MAX_HEIGHT || b.w < 1 || b.h < 1) continue;
+        // Clipped screenshots work at any depth, so sections below the full-page limit get crops too.
+        if (b.y >= PAGE_MAX_HEIGHT || b.w < 1 || b.h < 1) continue;
         const p = join(paths.screensSections, `${vp.name}-${sec.name.slice(0, 3)}.png`);
-        await tab.screenshot({ path: p, fullPage: true, animations: "disabled", clip: { x: b.x, y: b.y, width: b.w, height: Math.min(b.h, MAX_HEIGHT - b.y) } });
+        await tab.screenshot({ path: p, fullPage: true, animations: "disabled", clip: { x: b.x, y: b.y, width: b.w, height: Math.min(b.h, SECTION_MAX_HEIGHT) } });
         sectionShots.push(local(p));
       }
     }

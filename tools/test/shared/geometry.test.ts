@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { isVirtualScroll } from "../../shared/browser.ts";
 import { namesAt, scrollStops } from "../../shared/geometry.ts";
 
 describe("namesAt", () => {
@@ -22,7 +23,23 @@ describe("scrollStops", () => {
     expect(scrollStops(500, 900, 16, 12000)).toEqual([0]);
   });
 
-  it("caps the number of frames and the height", () => {
-    expect(scrollStops(100000, 1000, 4, 12000)).toEqual([0, 1000, 2000, 11000]);
+  it("spreads frames evenly over the whole page when there are more screens than frames", () => {
+    expect(scrollStops(100000, 1000, 4, 12000)).toEqual([0, 3667, 7333, 11000]);
+    // A 29,000px page with a 900px screen and 32 frames reaches the very bottom.
+    const stops = scrollStops(29000, 900, 32, 60000);
+    expect(stops).toHaveLength(32);
+    expect(stops.at(-1)).toBe(28100);
+  });
+
+  it("uses exactly one frame per screen when the budget allows", () => {
+    expect(scrollStops(4600, 1000, 5, 60000)).toEqual([0, 1000, 2000, 3000, 3600]);
+  });
+});
+
+describe("isVirtualScroll", () => {
+  it("spots pages that are one screen tall", () => {
+    expect(isVirtualScroll(844, 844)).toBe(true);
+    expect(isVirtualScroll(845, 844)).toBe(true);
+    expect(isVirtualScroll(2000, 844)).toBe(false);
   });
 });

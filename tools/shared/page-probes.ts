@@ -51,7 +51,9 @@ export function inPageSections(): SectionInfo[] {
     const r = el.getBoundingClientRect();
     return r.height >= 24 && r.width >= window.innerWidth * 0.5;
   };
-  const kids = (el: Element): Element[] => [...el.children].filter(significant);
+  // display: contents wrappers have no box of their own (Framer wraps <main> in one): use their children.
+  const boxed = (el: Element): Element[] => [...el.children].flatMap((c) => (getComputedStyle(c).display === "contents" ? boxed(c) : [c]));
+  const kids = (el: Element): Element[] => boxed(el).filter(significant);
   const top = (el: Element): number => el.getBoundingClientRect().top + window.scrollY;
   const bottom = (el: Element): number => el.getBoundingClientRect().bottom + window.scrollY;
 
@@ -62,11 +64,22 @@ export function inPageSections(): SectionInfo[] {
     let list = kids(document.body);
     for (let depth = 0; depth < 12 && list.length === 1 && kids(list[0]).length >= 1; depth++) list = kids(list[0]);
     const out: Element[] = [];
-    const expand = (el: Element, depth: number): void => {
+    // Never split these: a footer is one section, not thirty footnotes.
+    const ATOMIC = new Set(["HEADER", "FOOTER", "NAV", "UL", "OL", "DL", "TABLE", "FORM"]);
+    const expand = (el: Element, depth: number, hops = 0): void => {
+      if (ATOMIC.has(el.tagName) || el.getAttribute("role") === "contentinfo") {
+        out.push(el);
+        return;
+      }
       const c = kids(el);
-      const stacked = c.length >= 2 && c.every((x, i) => i === 0 || top(x) >= bottom(c[i - 1]) - 2);
+      // A wrapper whose only child fills it (frames, layout shells): look through it.
+      if (c.length === 1 && hops < 8 && c[0].getBoundingClientRect().height >= el.getBoundingClientRect().height * 0.8) return expand(c[0], depth, hops + 1);
+      // Stacked top to bottom. Small overlaps (negative margins, a footnote tucked under the
+      // section above) still count; side-by-side columns and full-size background layers do not.
+      const height = (e: Element): number => bottom(e) - top(e);
+      const stacked = c.length >= 2 && c.every((x, i) => i === 0 || bottom(c[i - 1]) - top(x) <= Math.max(2, 0.5 * Math.min(height(x), height(c[i - 1]))));
       const tall = el.getBoundingClientRect().height > window.innerHeight * 1.5;
-      if (depth < 3 && stacked && (el.tagName === "MAIN" || tall)) c.forEach((x) => expand(x, depth + 1));
+      if (depth < 3 && stacked && (el.tagName === "MAIN" || tall)) c.forEach((x) => expand(x, depth + 1, hops));
       else out.push(el);
     };
     list.forEach((x) => expand(x, 0));

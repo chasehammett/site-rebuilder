@@ -14,6 +14,8 @@ import { imageSize, sniffFormat, type AssetKind } from "../shared/sniff.ts";
 
 const MAX_ASSET_BYTES = 60 * 1024 * 1024;
 const COLLECT = new Set(["image", "font", "media", "stylesheet"]);
+/** Script-initiated downloads are kept only when they are media (videos played from blob: URLs). */
+const SCRIPTED = new Set(["fetch", "xhr"]);
 
 export interface AssetRecord {
   url: string;
@@ -56,7 +58,8 @@ export class AssetCollector {
     page.on("response", (res: Response) => {
       const type = res.request().resourceType();
       const url = res.url();
-      if (!COLLECT.has(type) || url.startsWith("data:") || res.status() !== 200 || this.raw.has(url)) return;
+      const scriptedMedia = SCRIPTED.has(type) && /^(video|image)\//.test(res.headers()["content-type"] ?? "");
+      if ((!COLLECT.has(type) && !scriptedMedia) || url.startsWith("data:") || res.status() !== 200 || this.raw.has(url)) return;
       this.raw.set(url, { url, body: Buffer.alloc(0), resourceType: type });
       this.pending.push(
         res.body().then(
@@ -77,6 +80,11 @@ export class AssetCollector {
     return [...external, ...this.inlineCss];
   }
 
+  /** Downloaded files with their size and sniffed kind, for tracing blob: videos back to a URL. */
+  downloads(): { url: string; bytes: number; kind: string }[] {
+    return [...this.raw.values()].filter((r) => r.body.length).map((r) => ({ url: r.url, bytes: r.body.length, kind: sniffFormat(r.body).kind }));
+  }
+
   /** @font-face rules (from all stylesheets) for the given families. */
   facesFor(families: string[]): FontFace[] {
     const used = new Set(families.map((f) => f.toLowerCase()));
@@ -84,7 +92,7 @@ export class AssetCollector {
   }
 
   /** Download referenced files the browser did not fetch in full: videos, posters, other-viewport images, unused font weights. */
-  async fetchMissing(browser: Browser, urls: Iterable<string>, faces: FontFace[]): Promise<void> {
+  async fetchMissing(browser: Browser, urls: Iterable<string>, faces: FontFace[], referer?: string): Promise<void> {
     const wanted = new Set<string>();
     for (const u of urls) if (u && !u.startsWith("data:")) wanted.add(u);
     for (const f of faces) {
@@ -94,7 +102,8 @@ export class AssetCollector {
     }
     const todo = [...wanted].filter((u) => !this.raw.get(u)?.body.length);
     if (!todo.length) return;
-    const ctx = await browser.newContext();
+    // Many CDNs (Apple's fonts, for one) refuse requests without the page as Referer.
+    const ctx = await browser.newContext(referer ? { extraHTTPHeaders: { Referer: referer } } : {});
     for (const u of todo) {
       try {
         const res = await ctx.request.get(u, { timeout: 60_000 });
@@ -160,6 +169,6 @@ export function fontCssFor(faces: FontFace[], assets: Map<string, AssetRecord>):
   const urlToPublic = new Map([...assets.values()].map((a) => [a.url, a.publicPath]));
   const missing = faces
     .filter((f) => coversBasicLatin(f.unicodeRange) && !f.srcs.some((s) => urlToPublic.has(s.url)))
-    .map((f) => `Font "${f.family}" ${f.weight} ${f.style} is used but its file was not captured (${f.srcs[0]?.url ?? "no src"})`);
+    .map((f) => `Font "${f.family}" ${f.weight} ${f.style} is declared but its file was not captured (${f.srcs[0]?.url ?? "no src"})`);
   return { css: `/* Local @font-face rules for fonts this page renders. Paste into the site stylesheet. */\n\n${localFontCss(faces, urlToPublic)}`, missing };
 }

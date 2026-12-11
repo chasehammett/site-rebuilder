@@ -11,6 +11,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page } from "playwright";
 import type { Viewport } from "../shared/browser.ts";
+import { type BlobInfo, pickVideoTrack, streamExtension } from "./blob-media.ts";
 import { compressTimeline, sampleCount, simplifyCurve, type TimelineSample, type TimelineSegment } from "./scene-timeline.ts";
 
 export interface PinnedTrack {
@@ -31,7 +32,8 @@ export interface SceneCapture {
   /** Opacity over progress for each scene heading, simplified; for sources that crossfade with scroll. */
   curves: { label: string; curve: [number, number][] }[];
   sequence: { dir: string; publicPath: string; frames: number; width: number; height: number; format: string } | null;
-  video: { src: string; times: number[] } | null;
+  /** src is the file URL, or a public path when the video was rebuilt from recorded stream segments. */
+  video: { src: string; times: number[]; blob?: BlobInfo | null; fromStream?: boolean } | null;
 }
 
 
@@ -176,10 +178,35 @@ export async function captureScenes(page: Page, vp: Viewport, out: SceneOptions)
       curves: [...opacityPoints.entries()]
         .filter(([, pts]) => pts.some(([, o]) => o > 0.05))
         .map(([label, pts]) => ({ label, curve: simplifyCurve(pts) })),
-      video: videoSrc ? { src: videoSrc, times: videoTimes } : null,
+      video: videoSrc ? await sceneVideo(page, videoSrc, videoTimes, `${out.pageSlug}-${vp.name}-scene${track.index + 1}`, out) : null,
     });
   }
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   return scenes;
 }
 
+
+/**
+ * The scrubbed video of a scene. A blob: video made from a downloaded file keeps
+ * its blob info so capture-site can trace the file. A streamed (MediaSource)
+ * video is saved from the segments the page appended: init segment plus media
+ * segments in order make one playable file.
+ */
+async function sceneVideo(page: Page, src: string, times: number[], name: string, out: SceneOptions): Promise<SceneCapture["video"]> {
+  if (!src.startsWith("blob:")) return { src, times };
+  const blob = await page.evaluate((u) => (window as unknown as { __clonerBlobs?: Record<string, BlobInfo> }).__clonerBlobs?.[u] ?? null, src);
+  if (!blob?.mediaSource) return { src, times, blob };
+  const tracks = await page.evaluate((u) => ((window as unknown as { __clonerStreams?: Record<string, { mime: string; bytes: number }[]> }).__clonerStreams?.[u] ?? []).map((t, i) => ({ i, mime: t.mime, bytes: t.bytes })), src);
+  const track = pickVideoTrack(tracks);
+  if (!track) return { src, times, blob };
+  const base64 = await page.evaluate(([u, i]) => {
+    const t = (window as unknown as { __clonerStreams: Record<string, { chunks: Uint8Array[] }[]> }).__clonerStreams[u][i];
+    let s = "";
+    for (const c of t.chunks) for (let k = 0; k < c.length; k += 0x8000) s += String.fromCharCode(...c.subarray(k, k + 0x8000));
+    return btoa(s);
+  }, [src, track.i] as [string, number]);
+  const file = `${name}.${streamExtension(track.mime)}`;
+  await mkdir(join(out.publicDir, "videos"), { recursive: true });
+  await writeFile(join(out.publicDir, "videos", file), Buffer.from(base64, "base64"));
+  return { src: `${out.publicUrl}/videos/${file}`, times, blob, fromStream: true };
+}

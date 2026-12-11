@@ -63,7 +63,7 @@ export function renderBrief({ capture: c, assets, breakpoints, keyframes, sitePr
         out.push(mdTable(["Scene", "Opacity points (progress: opacity)"], sc.curves.map((c) => [c.label, c.curve.map(([p, o]) => `${p}: ${o}`).join(", ")])));
       }
       if (sc.sequence) out.push(`Canvas animation recorded as ${sc.sequence.frames} frames (${sc.sequence.width}x${sc.sequence.height} ${sc.sequence.format}) at \`${sc.sequence.publicPath}/frame-NNN.${sc.sequence.format}\`. Frame i corresponds to progress i/${sc.sequence.frames - 1}.`, "");
-      if (sc.video) out.push(`Scroll-scrubbed video ${local(sc.video.src)}: time ${sc.video.times[0]}s at the start to ${sc.video.times.at(-1)}s at the end.`, "");
+      if (sc.video) out.push(`Scroll-scrubbed video ${sc.video.fromStream ? `${sc.video.src} (saved from the segments the page streamed)` : local(sc.video.src)}: time ${sc.video.times[0]}s at the start to ${sc.video.times.at(-1)}s at the end.`, "");
     }
   }
 

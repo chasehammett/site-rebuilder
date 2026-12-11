@@ -20,7 +20,12 @@ export function namesAt(y0: number, y1: number, boxes: NamedBox[]): string[] {
 export function scrollStops(scrollHeight: number, viewportHeight: number, maxFrames: number, maxHeight: number): number[] {
   const last = Math.max(0, Math.min(scrollHeight, maxHeight) - viewportHeight);
   const stops: number[] = [];
-  for (let y = 0; y < last && stops.length < maxFrames - 1; y += viewportHeight) stops.push(y);
+  if (Math.ceil(last / viewportHeight) + 1 <= maxFrames) {
+    for (let y = 0; y < last; y += viewportHeight) stops.push(y);
+  } else {
+    // More screens than frames: spread the frames evenly so the whole page is still seen.
+    for (let i = 0; i < maxFrames - 1; i++) stops.push(Math.round((last * i) / (maxFrames - 1)));
+  }
   stops.push(last);
   return [...new Set(stops)];
 }

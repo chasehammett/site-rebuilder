@@ -100,3 +100,18 @@ function hostOf(url: string): string {
     return url.slice(0, 40);
   }
 }
+
+/**
+ * Where a fetched script or data file is saved under source-scripts/. A path
+ * without an extension gets one from its content, so /customers (a file) and
+ * /customers/team (inside a folder of the same name) can both be saved.
+ */
+export function scriptSavePath(url: string, resourceType: string, body: Buffer | string): string {
+  const u = new URL(url);
+  let path = `${u.hostname}${u.pathname.endsWith("/") ? `${u.pathname}index` : u.pathname}`;
+  if (!/\.[a-z0-9]{1,8}$/i.test(path.split("/").pop() ?? "")) {
+    const head = (typeof body === "string" ? body.slice(0, 64) : body.subarray(0, 64).toString("utf8")).trimStart();
+    path += resourceType === "script" ? ".js" : /^[[{]/.test(head) ? ".json" : ".txt";
+  }
+  return path.replace(/[^a-zA-Z0-9._/-]/g, "_");
+}

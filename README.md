@@ -2,6 +2,8 @@
 
 Rebuild a website you own, or have permission to copy, as clean static code. It fixes what was wrong with the original and proves both the match and the fixes with numbers.
 
+**New here?** Start with the step-by-step guide: [docs/how-to-use.md](docs/how-to-use.md).
+
 ![Compare report on the included demo: live site, first-pass rebuild, and the differences in red](docs/images/compare-diff.png)
 
 *Compare output on the included demo site. The first-pass rebuild got the services section's spacing wrong; compare measured the section 19% too tall and drew the differences in red.*
@@ -109,6 +111,7 @@ The repo is also built to be used by agents: `AGENTS.md` and the `/rebuild` skil
 - [Clone kit](docs/clone-kit.md): pinned scroll scenes and recorded canvas animations
 - [Parallel builds](docs/parallel-builds.md): work orders and file ownership
 - [Research layout](docs/research-layout.md): every output file
+- [How to use](docs/how-to-use.md): step-by-step guide for each job (check, copy, rebuild, publish)
 - [Heavy-site test run](docs/heavy-site-tests.md): Apple, Stripe, Linear, GSAP, Lusion and Framer, before and after
 - [CI](docs/ci.md) and [Testing](docs/testing.md)
 

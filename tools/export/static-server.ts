@@ -6,8 +6,9 @@
 
 import { watch } from "node:fs";
 import { createServer, type ServerResponse, type Server } from "node:http";
-import { readFile, stat } from "node:fs/promises";
-import { extname, join, normalize } from "node:path";
+import { readdir, readFile, stat } from "node:fs/promises";
+import { basename, dirname, extname, join, normalize } from "node:path";
+import { ADDED_EXTENSION } from "../mirror/mirror-paths.ts";
 import { headerPatternMatches, parseHeadersFile, parseRedirectsFile } from "../ship/hosting-config.ts";
 import { inlinePartials } from "./html-assets.ts";
 
@@ -26,6 +27,8 @@ export interface ServerOptions {
   includes?: boolean; // resolve <!-- include partials/... --> in HTML from the first root
   onMissing?: (path: string) => Promise<Buffer | null>; // last chance before a 404 (mirror --fill)
   liveReload?: boolean;
+  /** Replace this placeholder in text responses with the server's own origin (the mirror's CDN references). */
+  originToken?: string;
 }
 
 const RELOAD_SCRIPT = `<script>new EventSource("/__reload").onmessage = () => location.reload();</script>`;
@@ -43,11 +46,35 @@ async function find(roots: string[], path: string): Promise<string | null> {
     const info = await stat(file).catch(() => null);
     if (info?.isDirectory()) file = join(file, "index.html");
     if (await stat(file).catch(() => null)) return file;
+    // The mirror stores extensionless files (/wss/fonts) as fonts.__file.css.
+    const base = basename(path);
+    if (base && !extname(base)) {
+      const twin = (await readdir(dirname(join(root, path))).catch(() => [] as string[])).find((n) => n.startsWith(`${base}${ADDED_EXTENSION}`));
+      if (twin) return join(dirname(join(root, path)), twin);
+    }
   }
   return null;
 }
 
-export function startStaticServer({ roots, port, includes = false, onMissing, liveReload = false }: ServerOptions): Promise<Server> {
+const TEXT_FILE = /\.(html?|css|m?js|json|txt|xml|svg|webmanifest|map)$/i;
+
+/** A "Range: bytes=a-b" header as an inclusive [start, end] within size, or null if absent or unusable. */
+export function parseRange(header: string | undefined, size: number): [number, number] | null {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? "");
+  if (!m || (m[1] === "" && m[2] === "") || size === 0) return null;
+  let start: number;
+  let end: number;
+  if (m[1] === "") {
+    start = Math.max(0, size - Number(m[2])); // last N bytes
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] === "" ? size - 1 : Math.min(Number(m[2]), size - 1);
+  }
+  return start <= end && start < size ? [start, end] : null;
+}
+
+export function startStaticServer({ roots, port, includes = false, onMissing, liveReload = false, originToken }: ServerOptions): Promise<Server> {
   const clients = new Set<ServerResponse>();
   if (liveReload) {
     let timer: NodeJS.Timeout | undefined;
@@ -79,13 +106,24 @@ export function startStaticServer({ roots, port, includes = false, onMissing, li
     }
     const file = await find(roots, path);
     if (file) {
-      res.writeHead(200, { "content-type": TYPES[extname(file).toLowerCase()] ?? "application/octet-stream" });
+      const type = TYPES[extname(file).toLowerCase()] ?? "application/octet-stream";
+      // Video and audio are fetched in byte ranges; answer them like a real host does.
+      const range = !TEXT_FILE.test(file) && req.headers.range ? parseRange(req.headers.range, (await stat(file)).size) : null;
+      if (range) {
+        const body = await readFile(file);
+        res.writeHead(206, { "content-type": type, "accept-ranges": "bytes", "content-range": `bytes ${range[0]}-${range[1]}/${body.length}`, "content-length": range[1] - range[0] + 1 });
+        res.end(body.subarray(range[0], range[1] + 1));
+        return;
+      }
+      res.writeHead(200, { "content-type": type, ...(TEXT_FILE.test(file) ? {} : { "accept-ranges": "bytes" }) });
       if (file.endsWith(".html") && (includes || liveReload)) {
         let html = await readFile(file, "utf8");
         if (includes) html = await inlinePartials(html, (p) => readFile(join(roots[0], p), "utf8").catch(() => `<!-- missing ${p} -->`));
         res.end(liveReload ? injectReload(html) : html);
       } else {
-        res.end(await readFile(file));
+        const body = await readFile(file);
+        if (originToken && TEXT_FILE.test(file) && body.includes(originToken)) res.end(body.toString("utf8").split(originToken).join(`http://${req.headers.host ?? "localhost"}`));
+        else res.end(body);
       }
       return;
     }

@@ -1,8 +1,10 @@
 // `npm run mirror`: a working offline copy of a site. Saves the original HTML
 // of each page and every file from the site's own server that loads while a
 // visitor browses it (CSS, JS, images, fonts, data the scripts fetch), at the
-// same paths. The site's own scripts run unchanged. Third-party services
-// (analytics, fonts CDNs, embeds) stay remote and are listed in MIRROR.md.
+// same paths. The site's own scripts run unchanged. Files from the site's CDNs
+// (another domain serving its scripts, styles and fonts) are copied under
+// /_ext/<host>/. Other third parties (analytics, embeds) stay remote and are
+// listed in MIRROR.md.
 
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -11,9 +13,20 @@ import { launch, newContext, openAndSettle, VIEWPORTS } from "../shared/browser.
 import { bullets, formatBytes, mdTable } from "../shared/markdown.ts";
 import { siteSlug } from "../shared/naming.ts";
 import { rel, sitePaths } from "../shared/research-paths.ts";
-import { isText, mirrorPath, rewriteOrigins } from "./mirror-paths.ts";
+import { isFlightPayload, rewriteFlightChunks, rewriteHtmlWithFlight } from "./flight-text.ts";
+import { cdnHosts, externalPath, isText, mirrorPath, rebaseRootRelative, rewriteHosts, rewriteOrigins, stripIntegrity } from "./mirror-paths.ts";
 
 const MAX_BYTES = 100 * 1024 * 1024;
+
+/** Apply a URL rewrite to a text file, keeping React Server Components streams intact (see flight-text.ts). */
+export function rewriteFile(path: string, text: string, rewrite: (s: string) => string): string {
+  if (/\.html?$/i.test(path)) return rewriteHtmlWithFlight(text, rewrite);
+  if (/\.txt$/i.test(path) && isFlightPayload(text)) return rewriteFlightChunks([text], rewrite)[0];
+  return rewrite(text);
+}
+/** Third-party response types worth keeping in case their host turns out to be the site's CDN. */
+const STATIC = new Set(["script", "stylesheet", "font", "image", "media", "fetch", "xhr"]);
+const MAX_THIRD_PARTY_TOTAL = 400 * 1024 * 1024;
 
 interface Saved {
   url: string;
@@ -30,15 +43,20 @@ export async function mirrorSite(startUrl: string, o: { crawl: boolean; maxPages
 
   const files = new Map<string, Saved>();
   const remote = new Map<string, string>(); // third-party URL -> resource type
+  const thirdParty = new Map<string, { body: Buffer; type: string; contentType: string }>();
+  let thirdPartyBytes = 0;
+  let cdns: string[] = [];
+  // Video and audio arrive in byte ranges (HTTP 206): the browse only sees pieces, so these are downloaded whole afterwards.
+  const wholeLater = new Map<string, string>(); // url -> resource type
   const dynamic = new Set<string>(); // non-GET requests
   const browser = await launch();
   let origin = new URL(startUrl).origin;
   const pages: string[] = [];
 
   const save = async (url: string, body: Buffer, type: string, contentType: string): Promise<void> => {
-    const path = mirrorPath(url, origin, type === "document");
+    const path = mirrorPath(url, origin, type === "document", contentType);
     if (!path || files.has(path) || body.length > MAX_BYTES) return;
-    const out = isText(path, contentType) ? Buffer.from(rewriteOrigins(body.toString("utf8"), origin)) : body;
+    const out = isText(path, contentType) ? Buffer.from(rewriteFile(path, body.toString("utf8"), (t) => stripIntegrity(rewriteOrigins(t, origin)))) : body;
     await mkdir(dirname(join(dir, path)), { recursive: true });
     await writeFile(join(dir, path), out);
     files.set(path, { url, path, bytes: out.length, type });
@@ -62,8 +80,21 @@ export async function mirrorSite(startUrl: string, o: { crawl: boolean; maxPages
           const req = res.request();
           const u = res.url();
           if (u.startsWith("data:") || u.startsWith("blob:") || req.method() !== "GET" || res.status() >= 300) return;
+          if (res.status() === 206 || req.resourceType() === "media") {
+            wholeLater.set(u, req.resourceType());
+            if (!mirrorPath(u, origin, false)) remote.set(u.split("?")[0], req.resourceType());
+            return;
+          }
           if (!mirrorPath(u, origin, false)) {
             remote.set(u.split("?")[0], req.resourceType());
+            if (STATIC.has(req.resourceType()) && !thirdParty.has(u) && thirdPartyBytes < MAX_THIRD_PARTY_TOTAL) {
+              const contentType = res.headers()["content-type"] ?? "";
+              pending.push(res.body().then((body) => {
+                if (body.length > MAX_BYTES || thirdParty.has(u)) return;
+                thirdParty.set(u, { body, type: req.resourceType(), contentType });
+                thirdPartyBytes += body.length;
+              }, () => undefined));
+            }
             return;
           }
           pending.push(res.body().then((b) => save(u, b, req.resourceType(), res.headers()["content-type"] ?? ""), () => undefined));
@@ -84,23 +115,55 @@ export async function mirrorSite(startUrl: string, o: { crawl: boolean; maxPages
     }
 
     // Files crawlers and browsers ask for directly.
-    const ctx = await browser.newContext();
+    const ctx = await browser.newContext({ extraHTTPHeaders: { Referer: `${origin}/` } });
+    for (const [url, type] of wholeLater) {
+      const res = await ctx.request.get(url, { failOnStatusCode: false, timeout: 120_000 }).catch(() => null);
+      if (!res?.ok()) continue;
+      const body = await res.body();
+      const contentType = res.headers()["content-type"] ?? "";
+      if (mirrorPath(url, origin, false)) await save(url, body, type, contentType);
+      else if (body.length <= MAX_BYTES) thirdParty.set(url, { body, type, contentType });
+    }
     for (const extra of ["/robots.txt", "/sitemap.xml", "/favicon.ico", "/404.html"]) {
       const res = await ctx.request.get(origin + extra, { failOnStatusCode: false, timeout: 15_000 }).catch(() => null);
       if (res?.ok()) await save(origin + extra, await res.body(), "other", res.headers()["content-type"] ?? "");
     }
     await ctx.close();
+
+    // The site's CDNs: copy their files under /_ext/<host>/ and point every reference there.
+    cdns = cdnHosts([...thirdParty.entries()].map(([url, r]) => ({ url, type: r.type })), origin);
+    const toLocal = (text: string): string => stripIntegrity(rewriteHosts(rewriteOrigins(text, origin), cdns));
+    for (const [url, r] of thirdParty) {
+      if (!cdns.includes(new URL(url).hostname)) continue;
+      const path = externalPath(url, r.contentType);
+      if (!path || files.has(path)) continue;
+      const host = new URL(url).hostname;
+      const text = (t: string): string => rewriteFile(path, /\.css$/i.test(path) ? rebaseRootRelative(t, host) : t, toLocal);
+      const out = isText(path, r.contentType) ? Buffer.from(text(r.body.toString("utf8"))) : r.body;
+      await mkdir(dirname(join(dir, path)), { recursive: true });
+      await writeFile(join(dir, path), out);
+      files.set(path, { url, path, bytes: out.length, type: `${r.type} (CDN)` });
+      remote.delete(url.split("?")[0]);
+    }
+    if (cdns.length) {
+      for (const f of files.values()) {
+        if (f.path.startsWith("_ext/") || !isText(f.path)) continue;
+        const before = await readFile(join(dir, f.path), "utf8");
+        const after = rewriteFile(f.path, before, toLocal);
+        if (after !== before) await writeFile(join(dir, f.path), after);
+      }
+    }
   } finally {
     await browser.close();
   }
 
   const list = [...files.values()].sort((a, b) => a.path.localeCompare(b.path));
-  await writeFile(join(dir, "mirror.json"), JSON.stringify({ origin, pages, mirroredAt: new Date().toISOString() }, null, 2));
-  await writeFile(join(dir, "MIRROR.md"), renderMirror(site, origin, pages, list, remote, dynamic));
+  await writeFile(join(dir, "mirror.json"), JSON.stringify({ origin, pages, cdns, mirroredAt: new Date().toISOString() }, null, 2));
+  await writeFile(join(dir, "MIRROR.md"), renderMirror(site, origin, pages, list, remote, dynamic, cdns));
   return { dir, files: list, pages };
 }
 
-function renderMirror(site: string, origin: string, pages: string[], files: Saved[], remote: Map<string, string>, dynamic: Set<string>): string {
+function renderMirror(site: string, origin: string, pages: string[], files: Saved[], remote: Map<string, string>, dynamic: Set<string>, cdns: string[]): string {
   const total = files.reduce((n, f) => n + f.bytes, 0);
   const byType = new Map<string, { n: number; bytes: number }>();
   for (const f of files) {
@@ -110,11 +173,12 @@ function renderMirror(site: string, origin: string, pages: string[], files: Save
   }
   return [
     `# Mirror: ${origin}`, "",
-    `Working offline copy made ${new Date().toISOString()} by \`npm run mirror\`. Original HTML, CSS and JavaScript at their original paths; links to ${origin} were made relative. Serve it with \`npm run mirror-serve -- ${site}\`. Add \`--fill\` to fetch any file still missing from ${origin} on first request and keep it.`, "",
+    `Working offline copy made ${new Date().toISOString()} by \`npm run mirror\`. Original HTML, CSS and JavaScript at their original paths. Links to ${origin} (and to the site's CDNs) point at \`__MIRROR_ORIGIN__\`, which \`mirror-serve\` replaces with its own address, so serve it with \`npm run mirror-serve -- ${site}\` rather than another static server. Add \`--fill\` to fetch any file still missing from ${origin} on first request and keep it.`, "",
     "Only mirror sites you own or have permission to copy.", "",
     "## Pages", "", bullets(pages.map((p) => new URL(p).pathname)),
     "## Files", "", mdTable(["Type", "Files", "Size"], [...byType.entries()].map(([t, v]) => [t, v.n, formatBytes(v.bytes)])),
     `Total: ${files.length} files, ${formatBytes(total)}.`, "",
+    ...(cdns.length ? ["## Copied from the site's CDNs", "", "These hosts served the site's own scripts, styles or fonts. Their files are under `_ext/<host>/` and every reference points there.", "", bullets(cdns)] : []),
     "## Still loaded from the internet", "", "Third-party files the pages use. They keep working online; offline, these features are missing.", "",
     mdTable(["Type", "URL"], [...remote.entries()].sort().map(([u, t]) => [t, u])),
     "## Will not work in the mirror", "", "Requests that send data to a server (forms, APIs, analytics beacons). A static copy has no server behind it.", "",
@@ -127,17 +191,24 @@ function renderMirror(site: string, origin: string, pages: string[], files: Save
  * live site, save it (rewriting text like the mirror does) and return it.
  */
 export async function fillFromOrigin(dir: string, path: string): Promise<Buffer | null> {
-  const meta = JSON.parse(await readFile(join(dir, "mirror.json"), "utf8").catch(() => "{}")) as { origin?: string };
+  const meta = JSON.parse(await readFile(join(dir, "mirror.json"), "utf8").catch(() => "{}")) as { origin?: string; cdns?: string[] };
   if (!meta.origin) return null;
-  const res = await fetch(meta.origin + path).catch(() => null);
+  const siteOrigin = meta.origin;
+  const cdns = meta.cdns ?? [];
+  // /_ext/<host>/rest comes from that CDN; anything else from the site itself.
+  const ext = /^\/_ext\/([^/]+)(\/.*)$/.exec(path);
+  const source = ext && cdns.includes(ext[1]) ? `https://${ext[1]}${ext[2]}` : meta.origin + path;
+  const res = await fetch(source).catch(() => null);
   if (!res?.ok) return null;
-  const target = mirrorPath(meta.origin + path, meta.origin, (res.headers.get("content-type") ?? "").includes("text/html"));
+  const contentType = res.headers.get("content-type") ?? "";
+  const target = ext ? externalPath(source, contentType) : mirrorPath(source, meta.origin, contentType.includes("text/html"), contentType);
   if (!target) return null;
   const raw = Buffer.from(await res.arrayBuffer());
-  const body = isText(target, res.headers.get("content-type") ?? "") ? Buffer.from(rewriteOrigins(raw.toString("utf8"), meta.origin)) : raw;
+  const rebased = (t: string): string => (ext && /\.css$/i.test(target) ? rebaseRootRelative(t, ext[1]) : t);
+  const body = isText(target, contentType) ? Buffer.from(rewriteFile(target, rebased(raw.toString("utf8")), (t) => stripIntegrity(rewriteHosts(rewriteOrigins(t, siteOrigin), cdns)))) : raw;
   await mkdir(dirname(join(dir, target)), { recursive: true });
   await writeFile(join(dir, target), body);
-  console.log(`  filled ${path} from ${meta.origin}`);
+  console.log(`  filled ${path} from ${new URL(source).origin}`);
   return body;
 }
 

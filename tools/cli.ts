@@ -15,6 +15,7 @@ import { exportHtml } from "./export/export-html.ts";
 import { startStaticServer } from "./export/static-server.ts";
 import { fillFromOrigin, mirrorSite, mirrorSummary } from "./mirror/mirror-site.ts";
 import { writeSeoFiles } from "./export/seo-files.ts";
+import { MIRROR_ORIGIN } from "./mirror/mirror-paths.ts";
 import { renderShipReport } from "./ship/ship-report.ts";
 import { shipSite } from "./ship/ship-site.ts";
 import { planSite, type Target } from "./plan/section-briefs.ts";
@@ -165,7 +166,11 @@ async function main(): Promise<number> {
       if (!site) throw new Error("Usage: npm run mirror-serve -- <site>");
       const port = Number(str(flags.port) ?? 4100);
       const dir = sitePaths(site).mirrorDir;
-      await startStaticServer({ roots: [dir], port, onMissing: flags.fill ? (path) => fillFromOrigin(dir, path) : undefined });
+      // A site's code may fetch CDN files root-relative when it does not recognise the hostname
+      // (Lusion sets its CDN path only on lusion.co), so each copied CDN folder is a fallback root.
+      const meta = JSON.parse(await readFile(join(dir, "mirror.json"), "utf8").catch(() => "{}")) as { cdns?: string[] };
+      const roots = [dir, ...(meta.cdns ?? []).map((host) => join(dir, "_ext", host))];
+      await startStaticServer({ roots, port, originToken: MIRROR_ORIGIN, onMissing: flags.fill ? (path) => fillFromOrigin(dir, path) : undefined });
       console.log(`Serving ${rel(sitePaths(site).mirrorDir)}/ at http://localhost:${port} (Ctrl+C to stop)`);
       return new Promise<number>(() => undefined); // keep serving
     }

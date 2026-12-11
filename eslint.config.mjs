@@ -13,7 +13,12 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     "coverage/**",
+    // Downloaded and generated files: other people's code, not ours to lint.
     "research/**",
+    "mirror/**",
+    "public/sites/**",
+    "dist/**",
+    ".cache/**",
   ]),
 ]);
 

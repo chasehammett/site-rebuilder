@@ -24,7 +24,7 @@ describe("resolveLink and servedBy", () => {
 
 describe("findBrokenLinks", () => {
   it("reports links no file or redirect serves", () => {
-    const pages = new Map([["index.html", `<a href="/about/">a</a><a href="/gone/">g</a><a href="/team.php">t</a>`]]);
+    const pages = new Map([["index.html", `<a href="/about/">a</a><a href="/gone/">g</a><a href="/team.php">t</a><script defer src="/_vercel/insights/script.js"></script>`]]);
     const files = new Set(["index.html", "about/index.html"]);
     expect(findBrokenLinks(pages, files, new Set(["/team.php"]))).toEqual([{ file: "index.html", link: "/gone/" }]);
     expect(findBrokenLinks(pages, files)).toHaveLength(2);

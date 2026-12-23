@@ -74,11 +74,14 @@ site-rebuilder commands (pass arguments after --, e.g. npm run capture -- https:
       The site's own CSS and JS get content-hashed names and the CSS is minified.
 
   ship [<site>] [--target next|html] [--dir out] [--origin https://www.example.com] [--no-images]
+       [--forms netlify|formspree:<id>] [--analytics plausible:<pa-id>|umami:<id>|cloudflare:<token>|vercel]
       Finish a build for production, in place: responsive WebP images with srcset,
       sizes, width/height and lazy loading measured from the real layout; redirects
       from the source site's old URLs; security and cache headers for Vercel, Netlify
       and Cloudflare; robots.txt and sitemap.xml if missing (with --origin); and a
       broken-link check. Exit code 1 on any broken internal link.
+      --forms makes the site's forms send messages (Netlify Forms or Formspree), with a
+      spam trap and a thank-you message. --analytics adds a visitor-counting snippet.
       Run after npm run build (Next, writes into out/) or npm run export:html (HTML).
 
   verify [--local http://localhost:4000] [--threshold 0.1] [--live-clock]
@@ -207,7 +210,10 @@ async function main(): Promise<number> {
       const sourceDir = flags.dir ? undefined : join(ROOT, target === "html" ? "html" : "public");
       const origin = str(flags.origin);
       if (origin && !site) throw new Error("--origin needs a site: npm run ship -- <site> --origin https://www.example.com");
-      const report = await shipSite({ dir, sourceDir, site, origin: origin && toUrl(origin).replace(/\/$/, ""), images: !flags["no-images"], log: console.log });
+      const { parseForms, parseAnalytics } = await import("./ship/site-services.ts");
+      const forms = str(flags.forms) ? parseForms(str(flags.forms)!) : undefined;
+      const analytics = str(flags.analytics) ? parseAnalytics(str(flags.analytics)!) : undefined;
+      const report = await shipSite({ dir, sourceDir, site, origin: origin && toUrl(origin).replace(/\/$/, ""), images: !flags["no-images"], forms, analytics, log: console.log });
       const md = renderShipReport(report);
       if (site) {
         const out = join(sitePaths(site).dir, "ship-report.md");
@@ -215,7 +221,8 @@ async function main(): Promise<number> {
         console.log(`Report: ${rel(out)}`);
       }
       const resized = report.images?.images.filter((i) => i.variants.length).length ?? 0;
-      console.log(`Shipped ${report.dir}: ${resized} image(s) made responsive, ${report.redirects.length} redirect(s), hosting files written.`);
+      const services = report.services ? `${report.services.forms ? `, ${report.services.found.length} form(s) wired to ${report.services.forms}` : ""}${report.services.analytics ? `, ${report.services.analytics} analytics on every page` : ""}` : "";
+      console.log(`Shipped ${report.dir}: ${resized} image(s) made responsive, ${report.redirects.length} redirect(s), hosting files written${services}.`);
       if (report.broken.length) {
         for (const b of report.broken) console.log(`  broken link in ${b.file}: ${b.link}`);
         console.log(`FAIL: ${report.broken.length} broken internal link(s).`);

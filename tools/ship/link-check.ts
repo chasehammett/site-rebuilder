@@ -24,6 +24,9 @@ export function servedBy(path: string, files: Set<string>): boolean {
   return files.has(p) || files.has(`${dir}index.html`) || files.has(`${p}.html`) || (p === "" && files.has("index.html"));
 }
 
+/** Paths the host itself answers, so no build file serves them (Vercel's analytics and speed insights). */
+const HOST_PATHS = /^\/_vercel\//;
+
 export interface BrokenLink {
   file: string;
   link: string;
@@ -35,7 +38,7 @@ export function findBrokenLinks(pages: Map<string, string>, files: Set<string>, 
   for (const [file, html] of pages) {
     for (const link of extractLinks(html)) {
       const path = resolveLink(file, link);
-      if (!servedBy(path, files) && !redirectSources.has(path)) broken.push({ file, link });
+      if (!servedBy(path, files) && !redirectSources.has(path) && !HOST_PATHS.test(path)) broken.push({ file, link });
     }
   }
   return broken;

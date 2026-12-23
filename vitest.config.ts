@@ -22,7 +22,7 @@ export default defineConfig({
         "tools/export/{html-assets,seo-render,fingerprint}.ts",
         "tools/mirror/flight-text.ts",
         "tools/shared/time-limit.ts",
-        "tools/ship/{responsive,img-tags,flight-payload,redirects,hosting-config,link-check,ship-report}.ts",
+        "tools/ship/{responsive,img-tags,flight-payload,redirects,hosting-config,link-check,ship-report,site-services}.ts",
         "tools/plan/owned-files.ts",
         "tools/edit/{html-source,source-text,text-match}.ts",
         "src/components/clone-kit/scene-math.ts",

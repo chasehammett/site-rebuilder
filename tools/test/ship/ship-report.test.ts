@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { injectReload } from "../../export/static-server.ts";
 import { kb, renderShipReport, type ShipReport } from "../../ship/ship-report.ts";
 
-const base: ShipReport = { dir: "out", images: null, redirects: [], hostingFiles: [{ file: "_headers", written: true }, { file: "vercel.json", written: false }], stubs: [], seoFiles: [], broken: [] };
+const base: ShipReport = { dir: "out", images: null, redirects: [], hostingFiles: [{ file: "_headers", written: true }, { file: "vercel.json", written: false }], stubs: [], seoFiles: [], services: null, broken: [] };
 
 describe("renderShipReport", () => {
   it("reports a clean run", () => {
@@ -51,5 +51,19 @@ describe("injectReload", () => {
   it("adds the reload script before </body>, or at the end", () => {
     expect(injectReload("<body>x</BODY>")).toMatch(/^<body>x<script>new EventSource\("\/__reload"\).*<\/script><\/BODY>$/);
     expect(injectReload("x")).toMatch(/^x<script>/);
+  });
+
+  it("reports forms and analytics", () => {
+    const found = [{ name: "contact", fields: ["name", "email"], page: "contact.html" }];
+    const netlify = renderShipReport({ ...base, services: { forms: "netlify", analytics: "vercel", found, pagesChanged: 3, files: ["_ship/forms.js", "__forms.html"] } });
+    expect(netlify).toContain("- Analytics: Vercel Web Analytics snippet in the <head> of every page. Turn on Web Analytics");
+    expect(netlify).toContain("- Forms: 1 form(s) now send to Netlify Forms");
+    expect(netlify).toContain("  - `contact` on `contact.html`: `name`, `email`");
+    expect(netlify).toContain("Turn on form detection once in the Netlify dashboard");
+    expect(netlify).toContain("- 3 page(s) changed; written: `_ship/forms.js`, `__forms.html`.");
+    const formspree = renderShipReport({ ...base, services: { forms: "formspree", analytics: "plausible", found, pagesChanged: 1, files: [] } });
+    expect(formspree).toContain("Formspree emails each message");
+    expect(formspree).toContain("- Analytics: Plausible snippet in the <head> of every page.\n");
+    expect(renderShipReport({ ...base, services: { forms: "netlify", analytics: null, found: [], pagesChanged: 0, files: [] } })).toContain("- Forms: no forms found");
   });
 });

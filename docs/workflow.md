@@ -78,6 +78,10 @@ Both pages are filmed on a **frozen clock**: the same fake time, paused at the s
 
 Before measuring, cookie banners and popups are closed (cookie banners get "decline") so the page underneath is what gets compared. The capture lists what was closed.
 
+### Owner edits
+
+`npm run edit` (Next.js, in front of `next dev`) or `npm run edit -- --target html` serves the rebuild with an editor: press **Edit**, click text to type, click an image to replace it, **Save**. Plain HTML pages are served with every element tagged by the file and offset it came from, so a save changes exactly that spot; on Next.js the old text must appear exactly once in `src/`. Only the words that changed are sent, so nothing the page's scripts did at runtime reaches the files. Anything it cannot place is listed after the save and left alone. `/edit <description>` does the same through the agent, then re-runs compare and the rebuild audit.
+
 ## 6. Audit the rebuild
 
 ```bash
@@ -92,7 +96,7 @@ Lists source issues the rebuild **fixed**, issues **still present**, and anythin
 
 - Next.js: `npm run build` then `npm run ship -- <site> --origin https://www.site.com`, and deploy `out/`.
 - Plain HTML: `npm run export:html` (only the assets the pages use, hashed CSS and JS) then `npm run ship -- <site> --target html --origin https://www.site.com`, and deploy `dist/html/`.
-- `ship` adds responsive images, redirects from old URLs, hosting headers, robots.txt and sitemap.xml, and fails on broken links. See [shipping.md](shipping.md).
+- `ship` adds responsive images, redirects from old URLs, hosting headers, robots.txt and sitemap.xml, and fails on broken links. `--forms netlify|formspree:<id>` makes forms deliver messages, and `--analytics plausible:<pa-id>|umami:<id>|cloudflare:<token>|vercel` adds visitor counts. See [shipping.md](shipping.md).
 - `npm run seo-files` writes robots.txt and sitemap.xml into `public/` or `html/` instead, if you want them in source control.
 
 Hand over the compare summary, the rebuild audit (fixed / remaining / new), and the "hosting" and "owner" items the client still needs to act on.

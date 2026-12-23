@@ -69,7 +69,7 @@ npm run preview
 npm run audit -- --rebuild <site>
 ```
 
-`ship` fails on any broken internal link: fix the link or the missing page, then rebuild. Read `research/<site>/audit-rebuild.md`. Everything under "New in the rebuild" must be fixed before delivery. Read `references/fixing-issues.md` for the common fixes. Then run `npm run check`.
+If the site has forms, ask the user where messages should go and add `--forms netlify` or `--forms formspree:<id>`; add `--analytics ...` only when the user gives an account. Never guess either. `ship` fails on any broken internal link: fix the link or the missing page, then rebuild. Read `research/<site>/audit-rebuild.md`. Everything under "New in the rebuild" must be fixed before delivery. Read `references/fixing-issues.md` for the common fixes. Then run `npm run check`.
 
 ## 6. Deliver
 

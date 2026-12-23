@@ -45,7 +45,7 @@ npm run audit -- https://www.joes-pizza.com https://www.joes-pizza.com/menu --si
 
 **Read:** `research/joes-pizza-com/audit.md`. Each issue says how serious it is, which pages have it, how to fix it, and who fixes it: the site's code, the hosting, or the owner (for example, adding more text).
 
-The 53 checks are listed in [audit-checks.md](audit-checks.md).
+The 57 checks are listed in [audit-checks.md](audit-checks.md).
 
 ## 2. Make an offline copy
 
@@ -118,6 +118,17 @@ It runs every step below on its own: it measures the site, builds the pages sect
 
    **Read:** `research/joes-pizza-com/compare-summary.md`, then each page's `compare/latest/report.md`. It ranks the sections that differ most and saves images with the differences in red. Fix the worst section, compare again, and repeat until it says PASS.
 
+5. **Change the words and pictures yourself** (optional). No code needed:
+
+   ```bash
+   npm run edit                     # Next.js; opens on http://localhost:3000
+   npm run edit -- --target html    # plain HTML
+   ```
+
+   Open http://localhost:3000, press **Edit** in the bottom-right corner, then click any text and type, or click a picture to pick a replacement from your computer. Press **Save** and the change is written into the project's files; the page reloads with it. **Discard** undoes everything since the last save. Links and buttons do nothing while **Edit** is on, so you can click inside them.
+
+   Each change is put back exactly where it came from. If the tool can't tell where a piece of text lives (it appears twice, or a script writes it), it says so after saving and leaves that file alone; change it by hand or ask your agent. Your agent can do the same from a description: `/edit make the headline say "Maui's hardware store"`.
+
 ## 4. Publish the rebuild
 
 1. **Build and finish it:**
@@ -130,6 +141,11 @@ It runs every step below on its own: it measures the site, builds the pages sect
    For plain HTML, use `npm run export:html` instead of `npm run build`, and add `--target html` to `ship`.
 
    `ship` makes images smaller for phones, adds redirects so old links keep working, writes the security and caching settings for your host, adds a sitemap, and stops with an error if any link inside the site is broken.
+
+   Two optional extras:
+
+   - **Working forms:** add `--forms netlify` if you host on Netlify, or `--forms formspree:<id>` with the id from your form's address at formspree.io (`https://formspree.io/f/<id>`). Contact forms then deliver messages, with a hidden field that catches spam bots and a thank-you message in place of the form. Search boxes are left alone.
+   - **Visitor counts:** add `--analytics` with one of `plausible:<pa-id>` (the `pa-...` part of the script address Plausible gives you), `umami:<website id>`, `cloudflare:<token>` or `vercel`. The snippet goes on every page.
 
 2. **Prove the problems are fixed:**
 

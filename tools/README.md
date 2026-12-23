@@ -64,7 +64,7 @@ export/                    npm run export:html, seo-files, preview, dev:html
   export-html.ts / html-assets.ts   plain-HTML export (runtime / pure)
   fingerprint.ts           pure: content-hashed names, reference rewriting, CSS minify
   seo-files.ts / seo-render.ts      robots.txt and sitemap.xml (runtime / pure)
-  static-server.ts         dependency-free static server (includes, _headers/_redirects, live reload, --fill hook)
+  static-server.ts         dependency-free static server (includes, _headers/_redirects, live reload, --fill and editor hooks)
   serve.ts                 command-line wrapper for it
 
 ship/                      npm run ship (see docs/shipping.md)
@@ -76,7 +76,15 @@ ship/                      npm run ship (see docs/shipping.md)
   redirects.ts             pure: old URL -> new route
   hosting-config.ts        pure: vercel.json, _headers, _redirects, fallback pages (and reading them back)
   link-check.ts            pure: broken internal links
+  site-services.ts         pure: --forms and --analytics (snippets, form discovery, forms.js, __forms.html)
   ship-report.ts           pure: ship-report.md
+
+edit/                      npm run edit (click-to-edit in the browser, Save writes the source)
+  edit-server.ts           serves the HTML target annotated, or proxies next dev; save and upload routes
+  editor-client.js         the in-page toolbar and editing (runs in the browser)
+  html-source.ts           pure: element positions in HTML source, annotate, apply edits by position
+  source-text.ts           pure: find text and image paths in src/ and replace them when unique
+  text-match.ts            pure: match browser text against source (whitespace, entities, JSX {" "})
 
 test/                      mirrors the folders above; fixtures/ holds shared test data
 ```

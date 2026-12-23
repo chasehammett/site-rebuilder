@@ -25,7 +25,7 @@ Expected results:
 - **Capture** finds 5 sections and writes the brief, specs, copy and audit to `research/harbor-hardware/`.
 - **Audit** flags every planted problem.
 - **Compare** scores about 99.8% on mobile and 99.9% on desktop.
-- **Audit --rebuild** reports 9 issues fixed, 3 still present and 0 new.
+- **Audit --rebuild** reports 10 issues fixed, 4 still present and 0 new.
 
 Then finish the rebuild for production. `ship` writes into the folder it is given, so copy the rebuild into `dist/` (ignored by git) first:
 
@@ -37,6 +37,8 @@ npm run audit -- --rebuild harbor-hardware --local http://localhost:5002
 ```
 
 - **Ship** writes `vercel.json`, `_headers`, `_redirects`, `robots.txt` and `sitemap.xml`, and finds no broken links. The demo's images are SVG, so there is nothing to resize. The pages themselves are unchanged.
-- **Audit --rebuild** now reports 11 fixed, 1 still present (thin content, for the owner) and 0 new.
+- **Audit --rebuild** now reports 12 fixed, 2 still present (thin content and no way to get in touch, both for the owner) and 0 new.
+
+To try the editor on the rebuild, copy it first (Save writes into the files): `cp -r examples/harbor-hardware/rebuild dist/harbor-edit && npm run edit -- --dir dist/harbor-edit`, then open http://localhost:3000 and press **Edit**.
 
 To see compare catch a mistake, change `.services { padding: 64px ... }` in `rebuild/index.html` to `96px` and run compare again. The services section jumps to the top of "Fix next", with its diff image.

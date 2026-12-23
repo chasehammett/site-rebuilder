@@ -5,7 +5,7 @@
 // first root changes (Hugo's `hugo server`).
 
 import { watch } from "node:fs";
-import { createServer, type ServerResponse, type Server } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse, type Server } from "node:http";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, dirname, extname, join, normalize } from "node:path";
 import { ADDED_EXTENSION } from "../mirror/mirror-paths.ts";
@@ -28,16 +28,26 @@ export interface ServerOptions {
   /** Last chance before a 404 (mirror --fill). Gets the query too: JSONP requests are answered live. */
   onMissing?: (path: string, search: string) => Promise<Buffer | { body: Buffer; type: string } | null>;
   liveReload?: boolean;
+  /** Changes to files under the first root matching this do not reload pages (the editor's uploads). */
+  reloadIgnore?: RegExp;
+  /** Interface to listen on; all interfaces when unset. */
+  host?: string;
   /** Replace this placeholder in text responses with the server's own origin (the mirror's CDN references). */
   originToken?: string;
+  /** Read an HTML file and its partials through this instead of from disk (the editor annotates them). */
+  readHtml?: (file: string, rootRelative: string) => Promise<string>;
+  /** Extra HTML added before </body> (the editor's script). */
+  inject?: string;
+  /** Answer a request before files are looked up; return true if it was answered (the editor's API). */
+  handle?: (req: IncomingMessage, res: ServerResponse, path: string) => Promise<boolean>;
 }
 
 const RELOAD_SCRIPT = `<script>new EventSource("/__reload").onmessage = () => location.reload();</script>`;
 
-/** Insert the live-reload script before </body>, or at the end if there is none. */
-export function injectReload(html: string): string {
+/** Insert markup before </body>, or at the end if there is none. Defaults to the live-reload script. */
+export function injectReload(html: string, markup = RELOAD_SCRIPT): string {
   const i = html.toLowerCase().lastIndexOf("</body>");
-  return i === -1 ? html + RELOAD_SCRIPT : html.slice(0, i) + RELOAD_SCRIPT + html.slice(i);
+  return i === -1 ? html + markup : html.slice(0, i) + markup + html.slice(i);
 }
 
 async function find(roots: string[], path: string): Promise<string | null> {
@@ -75,11 +85,12 @@ export function parseRange(header: string | undefined, size: number): [number, n
   return start <= end && start < size ? [start, end] : null;
 }
 
-export function startStaticServer({ roots, port, includes = false, onMissing, liveReload = false, originToken }: ServerOptions): Promise<Server> {
+export function startStaticServer({ roots, port, includes = false, onMissing, liveReload = false, originToken, readHtml, inject, handle, reloadIgnore, host }: ServerOptions): Promise<Server> {
   const clients = new Set<ServerResponse>();
   if (liveReload) {
     let timer: NodeJS.Timeout | undefined;
-    watch(roots[0], { recursive: true }, () => {
+    watch(roots[0], { recursive: true }, (_event, name) => {
+      if (reloadIgnore && name && reloadIgnore.test(String(name))) return;
       clearTimeout(timer);
       timer = setTimeout(() => clients.forEach((c) => c.write("data: reload\n\n")), 80);
     });
@@ -96,6 +107,7 @@ export function startStaticServer({ roots, port, includes = false, onMissing, li
       req.on("close", () => clients.delete(res));
       return;
     }
+    if (handle && (await handle(req, res, path))) return;
     const redirect = parseRedirectsFile(await hostFile("_redirects")).find((r) => r.from === path);
     if (redirect) {
       res.writeHead(redirect.status, { location: redirect.to });
@@ -117,10 +129,12 @@ export function startStaticServer({ roots, port, includes = false, onMissing, li
         return;
       }
       res.writeHead(200, { "content-type": type, ...(TEXT_FILE.test(file) ? {} : { "accept-ranges": "bytes" }) });
-      if (file.endsWith(".html") && (includes || liveReload)) {
-        let html = await readFile(file, "utf8");
-        if (includes) html = await inlinePartials(html, (p) => readFile(join(roots[0], p), "utf8").catch(() => `<!-- missing ${p} -->`));
-        res.end(liveReload ? injectReload(html) : html);
+      if (file.endsWith(".html") && (includes || liveReload || readHtml || inject)) {
+        const read = (f: string, relative: string): Promise<string> => (readHtml ? readHtml(f, relative) : readFile(f, "utf8"));
+        let html = await read(file, file.startsWith(roots[0]) ? file.slice(roots[0].length + 1) : basename(file));
+        if (includes) html = await inlinePartials(html, (p) => read(join(roots[0], p), p).catch(() => `<!-- missing ${p} -->`));
+        if (liveReload) html = injectReload(html);
+        res.end(inject ? injectReload(html, inject) : html);
       } else {
         const body = await readFile(file);
         if (originToken && TEXT_FILE.test(file) && body.includes(originToken)) res.end(body.toString("utf8").split(originToken).join(`http://${req.headers.host ?? "localhost"}`));
@@ -139,5 +153,5 @@ export function startStaticServer({ roots, port, includes = false, onMissing, li
     res.writeHead(404, { "content-type": "text/html; charset=utf-8" });
     res.end(notFound ? await readFile(notFound) : "Not found");
   });
-  return new Promise((resolve) => server.listen(port, () => resolve(server)));
+  return new Promise((resolve) => (host ? server.listen(port, host, () => resolve(server)) : server.listen(port, () => resolve(server))));
 }

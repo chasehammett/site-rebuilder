@@ -59,6 +59,13 @@ site-rebuilder commands (pass arguments after --, e.g. npm run capture -- https:
       Serve the mirror. Compare against it with --local http://localhost:4100.
       --fill fetches any file still missing from the live site on first request and keeps it.
 
+  edit [--target next|html] [--dir html] [--port 3000]
+      Edit the rebuild in your browser: turn on Edit, click text to type, click an image
+      to replace it, then Save writes the change into the source files.
+      next (default): starts next dev behind the editor and edits src/.
+      html: serves the plain-HTML target (--dir, default html) and edits its files.
+      Replacement images are stored in edited/ (public/edited for Next).
+
   seo-files <site> --origin https://www.example.com [--target next|html]
       Write robots.txt and sitemap.xml for the rebuild.
 
@@ -215,6 +222,25 @@ async function main(): Promise<number> {
         return 1;
       }
       return 0;
+    }
+
+    case "edit": {
+      const port = Number(str(flags.port) ?? 3000);
+      const { startHtmlEditor, startNextEditor } = await import("./edit/edit-server.ts");
+      if (str(flags.target) === "html" || flags.dir) {
+        const dir = join(ROOT, str(flags.dir) ?? "html");
+        await startHtmlEditor(dir, [join(ROOT, "public")], port);
+        console.log(`Editing ${rel(dir)}/ at http://localhost:${port} (Ctrl+C to stop)`);
+      } else {
+        const { spawn } = await import("node:child_process");
+        const nextPort = port + 1;
+        const next = spawn(process.execPath, [join(ROOT, "node_modules", "next", "dist", "bin", "next"), "dev", "-p", String(nextPort)], { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] });
+        process.on("exit", () => next.kill());
+        process.on("SIGINT", () => process.exit(0));
+        await startNextEditor(ROOT, nextPort, port);
+        console.log(`Editing src/ at http://localhost:${port} (next dev runs behind it on :${nextPort}; Ctrl+C to stop)`);
+      }
+      return new Promise<number>(() => undefined); // keep serving
     }
 
     case "verify": {

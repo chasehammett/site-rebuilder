@@ -18,6 +18,7 @@
     "plan": "node tools/cli.ts plan",
     "compare": "node tools/cli.ts compare",
     "ship": "node tools/cli.ts ship",
+    "edit": "node tools/cli.ts edit",
     "seo-files": "node tools/cli.ts seo-files",
     "export:html": "node tools/cli.ts export-html",
     "help": "node tools/cli.ts help",

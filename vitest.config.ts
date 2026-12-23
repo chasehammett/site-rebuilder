@@ -24,6 +24,7 @@ export default defineConfig({
         "tools/shared/time-limit.ts",
         "tools/ship/{responsive,img-tags,flight-payload,redirects,hosting-config,link-check,ship-report}.ts",
         "tools/plan/owned-files.ts",
+        "tools/edit/{html-source,source-text,text-match}.ts",
         "src/components/clone-kit/scene-math.ts",
       ],
       thresholds: { lines: 95, statements: 95, functions: 95, branches: 95 },

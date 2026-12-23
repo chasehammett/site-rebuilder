@@ -93,6 +93,19 @@ Pages are checked at desktop (1440px) and mobile (390px). Timings are measured o
 | `content/stale-copyright` | low | rebuild | The latest copyright year is older than last year |
 | `content/thin-page` | low | owner | Under 120 words of visible text |
 
+## Conversion (`tools/audit/checks/conversion.ts`)
+
+Can a visitor act? A rebuild that looks right but hides the phone number or the main button still loses customers.
+
+| Id | Severity | Fix | Fires when |
+|---|---|---|---|
+| `conversion/no-first-screen-action` | medium | rebuild | Home page only, per viewport: nothing in the first screen is a button, an action link (Call, Book, Get a quote, Visit, Shop...) or a phone or email link |
+| `conversion/phone-not-tappable` | medium | rebuild | The text shows a phone number (written with separators, so years and prices do not count) and the page has no `tel:` link |
+| `conversion/no-contact-path` | medium | owner | The page has no `tel:` or `mailto:` link, no form that is not a search (GET) form, and no link to a contact, booking or quote page |
+| `conversion/local-details-unmarked` | low | rebuild | Home page only: the text shows a street address or phone number that no JSON-LD item gives as `address` or `telephone` (LocalBusiness and its subtypes, Organization) |
+
+`npm run ship -- --forms netlify` (or `formspree:<id>`) makes the rebuild's forms deliver messages.
+
 ## Adding a check
 
 1. Add a pure function to the right file in `tools/audit/checks/` that turns `PageFacts` (or `SiteFacts`) into `Issue`s.

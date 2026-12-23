@@ -5,7 +5,7 @@ import { bullets, mdTable } from "../shared/markdown.ts";
 import type { Category, FixWhere, Issue, Severity } from "./types.ts";
 
 const SEVERITIES: Severity[] = ["high", "medium", "low"];
-const CATEGORIES: Category[] = ["Accessibility", "SEO", "Performance", "Reliability", "Security", "Content"];
+const CATEGORIES: Category[] = ["Accessibility", "SEO", "Performance", "Reliability", "Security", "Content", "Conversion"];
 const WHERE_LABEL: Record<FixWhere, string> = {
   rebuild: "Fix in the rebuild",
   hosting: "Fix in hosting / deploy settings",

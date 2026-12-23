@@ -34,7 +34,7 @@ site-rebuilder commands (pass arguments after --, e.g. npm run capture -- https:
       --retina records scroll-animation frames at 2x (sharper, about 4x the bytes).
 
   audit <url> [more urls on the same site] [--crawl] [--max-pages 25] [--site <name>]
-      Audit any site for SEO, accessibility, performance, reliability, security and content issues.
+      Audit any site for SEO, accessibility, performance, reliability, security, content and conversion issues.
       Several URLs audit just those pages in one run; --crawl discovers pages from the first.
 
   audit --rebuild <site> [--local http://localhost:4000]

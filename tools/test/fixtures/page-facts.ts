@@ -40,6 +40,8 @@ export function goodPage(overrides: Partial<PageFacts> = {}): PageFacts {
     timing: { ttfb: 120, domContentLoaded: 400, load: 700, lcp: 900, cls: 0.01 },
     renderBlockingScripts: [],
     forms: [{ action: "https://shop.example.org/api/contact", method: "post" }],
+    firstScreen: [{ name: "Contact", href: "/contact/", buttonLike: false }, { name: "Visit the store", href: "#visit", buttonLike: true }],
+    structuredData: { types: ["HardwareStore"], hasAddress: true, hasPhone: true },
     resources: [{ url: "https://shop.example.org/team.webp", type: "image", bytes: 80_000, status: 200 }],
     consoleErrors: [],
     ...overrides,

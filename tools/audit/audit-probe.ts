@@ -130,6 +130,43 @@ export function probeFacts(): ProbedFacts {
   const bs = w.bootstrap?.Tooltip?.VERSION ?? w.jQuery?.fn?.tooltip?.Constructor?.VERSION;
   if (bs) libraries.push({ name: "Bootstrap", version: bs });
 
+  // What a visitor can act on before scrolling.
+  const firstScreen = [...document.querySelectorAll<HTMLElement>("a[href], button, [role=button], input[type=submit]")]
+    .filter((el) => {
+      if (!visible(el)) return false;
+      const r = el.getBoundingClientRect();
+      return r.top < window.innerHeight && r.bottom > 0;
+    })
+    .slice(0, 40)
+    .map((el) => {
+      const cs = getComputedStyle(el);
+      const filled = cs.backgroundColor !== "rgba(0, 0, 0, 0)" && cs.backgroundColor !== "transparent";
+      const outlined = parseFloat(cs.borderTopWidth) > 0 && parseFloat(cs.borderLeftWidth) > 0 && cs.borderTopStyle !== "none";
+      const padded = parseFloat(cs.paddingLeft) >= 8 && parseFloat(cs.paddingTop) >= 4;
+      return { name: accessibleName(el).slice(0, 60), href: el.getAttribute("href") ?? "", buttonLike: el.tagName !== "A" || ((filled || outlined) && padded) };
+    });
+
+  // JSON-LD: types, and whether anything carries an address or phone (LocalBusiness, Organization...).
+  const types = new Set<string>();
+  let hasAddress = false;
+  let hasPhone = false;
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) return v.forEach(walk);
+    if (!v || typeof v !== "object") return;
+    const o = v as Record<string, unknown>;
+    for (const t of [o["@type"]].flat()) if (typeof t === "string") types.add(t);
+    if (o.address) hasAddress = true;
+    if (o.telephone) hasPhone = true;
+    Object.values(o).forEach(walk);
+  };
+  for (const s of document.querySelectorAll('script[type="application/ld+json"]')) {
+    try {
+      walk(JSON.parse(s.textContent ?? ""));
+    } catch {
+      /* invalid JSON-LD: search engines ignore it too */
+    }
+  }
+
   const head = document.head;
   return {
     meta: {
@@ -158,6 +195,8 @@ export function probeFacts(): ProbedFacts {
       .filter((s) => !s.async && !s.defer && s.type !== "module" && !s.noModule)
       .map((s) => s.src),
     forms: [...document.forms].map((f) => ({ action: f.action, method: f.method })),
+    firstScreen,
+    structuredData: { types: [...types], hasAddress, hasPhone },
   };
 }
 

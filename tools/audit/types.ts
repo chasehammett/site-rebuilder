@@ -2,7 +2,7 @@
 // issues the checks produce from them.
 
 export type Severity = "high" | "medium" | "low";
-export type Category = "SEO" | "Accessibility" | "Performance" | "Reliability" | "Security" | "Content";
+export type Category = "SEO" | "Accessibility" | "Performance" | "Reliability" | "Security" | "Content" | "Conversion";
 
 /**
  * Where the fix belongs:
@@ -105,6 +105,10 @@ export interface PageFacts {
   timing: { ttfb: number; domContentLoaded: number; load: number; lcp: number; cls: number };
   renderBlockingScripts: string[];
   forms: { action: string; method: string }[];
+  /** Links and buttons visible without scrolling. buttonLike: styled as a button (filled or outlined), not a plain text link. */
+  firstScreen: { name: string; href: string; buttonLike: boolean }[];
+  /** What the page's JSON-LD says: schema.org types, and whether any item gives an address or phone. */
+  structuredData: { types: string[]; hasAddress: boolean; hasPhone: boolean };
   resources: ResourceFact[];
   consoleErrors: string[];
 }

@@ -1,5 +1,5 @@
 ---
-description: Audit any website for SEO, accessibility, performance, reliability, security and content issues, and summarise what to fix.
+description: Audit any website for SEO, accessibility, performance, reliability, security, content and conversion issues, and summarise what to fix.
 argument-hint: "<url> [--crawl]"
 ---
 

@@ -18,6 +18,10 @@ Every check id is described in `docs/audit-checks.md`. Common fixes:
 | `perf/render-blocking` | Do not port the blocking script; rebuild its behaviour, or load it with `defer`. |
 | `rel/console-errors`, `sec/vulnerable-library` | Do not port the script; rebuild the behaviour it provided. |
 | `content/stale-copyright` | Render the year automatically. |
+| `conversion/phone-not-tappable` | Wrap each shown number in `<a href="tel:+<country><number>">`, keeping the text and look. |
+| `conversion/local-details-unmarked` | A JSON-LD block (LocalBusiness, or a subtype such as Restaurant or HardwareStore) with the name, address, telephone and hours exactly as the page shows them. Invisible, so the compare score does not change. |
+| `conversion/no-first-screen-action` | Usually the source has the same gap: list it for the owner. If the source has a button there and the rebuild lost it (often a mobile menu that hides it), restore it. |
+| `conversion/no-contact-path` | Owner item: ask which contact method they want. Never invent a phone number or email. If they want a form, build it and ship with `--forms`. |
 
 Items marked **hosting** (headers, redirects, response time) go in the deploy config. On Vercel that is `vercel.json` "headers" and "redirects"; on Render, the static site's settings. Items marked **owner** go in the delivery notes as questions for the client. Never invent copy, prices or facts to close an "owner" item.
 

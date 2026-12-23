@@ -4,15 +4,16 @@
 import type { Issue, PageFacts, SiteFacts } from "../types.ts";
 import { accessibilityChecks } from "./accessibility.ts";
 import { contentChecks } from "./content.ts";
+import { conversionChecks, firstScreenChecks } from "./conversion.ts";
 import { performanceChecks } from "./performance.ts";
 import { reliabilityChecks, siteReliabilityChecks } from "./reliability.ts";
 import { securityChecks, siteSecurityChecks } from "./security.ts";
 import { seoChecks, siteSeoChecks } from "./seo.ts";
 
 /** Checks that only make sense once per page (not per viewport). */
-const PER_PAGE = [seoChecks, securityChecks, contentChecks];
+const PER_PAGE = [seoChecks, securityChecks, contentChecks, conversionChecks];
 /** Checks whose result depends on the viewport (layout, tap targets, timing). */
-const PER_VIEWPORT = [accessibilityChecks, performanceChecks, reliabilityChecks];
+const PER_VIEWPORT = [accessibilityChecks, performanceChecks, reliabilityChecks, firstScreenChecks];
 
 export function checkPage(byViewport: PageFacts[]): Issue[] {
   const primary = byViewport.find((f) => f.viewport === "desktop") ?? byViewport[0];
